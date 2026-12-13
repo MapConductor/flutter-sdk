@@ -350,6 +350,12 @@ void main() {
       onAnimateEnd: (_) => animationEvents.add('end'),
     );
     await controller.compositionMarkers([animated]);
+    // The drop runs on the animation overlay, as on android-sdk: it starts
+    // here and ends after the overlay's frames, not before this returns.
+    expect(animationEvents, ['start']);
+    for (var i = 0; i < 100 && animationEvents.length < 2; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(animationEvents, ['start', 'end']);
     expect(animated.getAnimation(), isNull);
     expect(controller.markers.getEntity(animated.id)?.tiling, isFalse);

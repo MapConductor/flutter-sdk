@@ -48,14 +48,6 @@ void main(List<String> args) {
     'android-icons-us': ('icons', 'flatter-icons/lib/src/icons'),
     'android-icons-weather': ('icons', 'flatter-icons/lib/src/icons'),
   };
-  const moved = {
-    'BitmapIconCache.kt',
-    'marker/AbstractDefaultIcon.kt',
-    'marker/ColorDefaultIcon.kt',
-    'marker/DrawableDefaultIcon.kt',
-    'marker/ImageDefaultIcon.kt',
-    'marker/ImageIcon.kt',
-  };
   final locations = <String, List<String>>{};
   for (final package in [
     'flatter-sdk-core',
@@ -75,27 +67,24 @@ void main(List<String> args) {
 
 `dart tool/check_android_sdk.dart` で差分を確認し、変更を確認した後に `--write` で再生成します。
 
-対象は下記モジュールの Kotlin 本体です。拡張子、大文字小文字、アンダースコアを除いて相対パスを照合します。Core の描画依存ファイルは別配置です。Dart 独自ファイル、API、実装内容、動作の一致は検査対象外です。
+対象は下記モジュールの Kotlin 本体です。拡張子、大文字小文字、アンダースコアを除いて相対パスを照合します。Dart 独自ファイル、API、実装内容、動作の一致は検査対象外です。
 
-| Android | 総数 | 同じ配置 | 別配置 | 対応なし |
-| --- | ---: | ---: | ---: | ---: |''')..writeln();
+| Android | 総数 | 同じ配置 | 対応なし |
+| --- | ---: | ---: | ---: |''')..writeln();
   final details = StringBuffer();
-  final marker = index('$icons/marker', '.dart');
   for (final entry in modules.entries) {
     final (package, dest) = entry.value;
     final src =
         '../android-sdk/${entry.key}/src/main/java/com/mapconductor/$package';
     final kt = index(src, '.kt'), dart = index(dest, '.dart');
     int singletons = 0, aligned = 0, elsewhere = 0, absent = 0;
-    var same = 0, relocated = 0, missing = 0;
+    var same = 0, missing = 0;
     details.writeln(
       '\n## ${entry.key}\n\n| Kotlin | Dart | 配置 | Kotlin の型名 |\n| --- | --- | --- | --- |',
     );
     for (final path in kt.values.toList()..sort()) {
-      final leaf = path.split('/').last;
-      final move = package == 'core' && moved.contains(path);
-      final target = move ? marker[normalize(leaf)] : dart[normalize(path)];
-      final folder = move ? '$icons/marker' : dest;
+      final target = dart[normalize(path)];
+      final folder = dest;
       final link = target == null
           ? '—'
           : '[`$folder/$target`]($folder/$target)';
@@ -128,9 +117,6 @@ void main(List<String> args) {
       if (target == null) {
         missing++;
         status = '対応なし';
-      } else if (move) {
-        relocated++;
-        status = '別配置';
       } else {
         same++;
         status = '同じ配置';
@@ -144,7 +130,7 @@ void main(List<String> args) {
       '| ${entry.key} | $aligned | $singletons | $elsewhere | $absent |',
     );
     summary.writeln(
-      '| ${entry.key} | ${kt.length} | $same | $relocated | $missing |',
+      '| ${entry.key} | ${kt.length} | $same | $missing |',
     );
   }
   final report = File('${root.path}/ANDROID_STRUCTURE.md');

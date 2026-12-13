@@ -16,62 +16,70 @@ class MapLibreRasterLayerController
          renderer: renderer,
        );
 
+  /// [upsert] で載せたレイヤ（マーカータイル、`mountRasterLayer`）。
+  ///
+  /// 規則は登録元ごとに 1 組で、[add] は渡された一式で置き換える。アプリのレイヤだけで
+  /// 置き換えると upsert 側のレイヤのヘッダが消えるので、ここに覚えておいて毎回足す。
+  /// android-for-maplibre / ios-sdk の `upserted` と同じ。
+  final _upserted = <String, RasterLayerState>{};
+
   /// ヘッダはレイヤを足す**前に**登録する。あとからだと最初のタイル要求が
   /// ヘッダ無しで飛び、認証が要るサーバでは初回だけ 401 になる。
   @override
   Future<void> add(List<RasterLayerState> data) async {
-    // Layers put on with upsert (mountRasterLayer) survive the composition,
-    // so their rules stay registered too.
-    final ids = {for (final state in data) state.id};
-    final preserved = [
-      for (final entity in rasterLayerManager.allEntities())
-        if (!ids.contains(entity.state.id) && preserveOnComposition(entity))
-          entity.state,
-    ];
-    await MapLibreRasterHeaderInjector.apply([...data, ...preserved], this);
+    await _applyHeaders(data);
     await super.add(data);
   }
 
   @override
   Future<void> update(RasterLayerState state) async {
-    final merged = [
-      for (final entity in rasterLayerManager.allEntities())
-        entity.state.id == state.id ? state : entity.state,
-    ];
-    await MapLibreRasterHeaderInjector.apply(merged, this);
+    await _applyHeaders([
+      for (final app in _appStates()) app.id == state.id ? state : app,
+    ]);
     await super.update(state);
   }
 
-  /// android-sdk applies headers only in add/update; mountRasterLayer goes
-  /// through upsert, so its headers are registered here as well.
   @override
   Future<void> upsert(RasterLayerState state) async {
-    final merged = [
-      for (final entity in rasterLayerManager.allEntities())
-        if (entity.state.id != state.id) entity.state,
-      state,
-    ];
-    await MapLibreRasterHeaderInjector.apply(merged, this);
+    _upserted[state.id] = state;
+    await _applyHeaders(_appStates());
     await super.upsert(state);
   }
 
   @override
   Future<void> removeById(String id) async {
     await super.removeById(id);
-    await MapLibreRasterHeaderInjector.apply([
-      for (final entity in rasterLayerManager.allEntities()) entity.state,
-    ], this);
+    _upserted.remove(id);
+    await _applyHeaders(_appStates());
   }
 
   @override
   Future<void> clear() async {
+    _upserted.clear();
     await MapLibreRasterHeaderInjector.remove(this);
     await super.clear();
   }
 
   @override
   void destroy() {
+    _upserted.clear();
     unawaited(MapLibreRasterHeaderInjector.remove(this));
     super.destroy();
+  }
+
+  /// いま載っているアプリ側（[add] で渡された）のレイヤ。
+  List<RasterLayerState> _appStates() => [
+    for (final entity in rasterLayerManager.allEntities())
+      if (!_upserted.containsKey(entity.state.id)) entity.state,
+  ];
+
+  /// アプリ側の一式に upsert 側を足して登録する。
+  Future<void> _applyHeaders(List<RasterLayerState> app) {
+    final ids = {for (final state in app) state.id};
+    return MapLibreRasterHeaderInjector.apply([
+      ...app,
+      for (final state in _upserted.values)
+        if (!ids.contains(state.id)) state,
+    ], this);
   }
 }
