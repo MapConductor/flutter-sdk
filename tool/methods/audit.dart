@@ -166,15 +166,87 @@ String norm(String s) {
     'Boolean': 'bool',
     'Int': 'int',
     'Long': 'int',
+    'Short': 'int',
+    'Byte': 'int',
     'Double': 'double',
     'Float': 'double',
     'Unit': 'void',
     'Any': 'Object',
     'ByteArray': 'Uint8List',
+    // Primitive arrays and Dart typed or primitive lists are the same shape.
+    'DoubleArray': 'Float64List',
+    'FloatArray': 'Float32List',
+    'IntArray': 'Int32List',
+    'LongArray': 'Int64List',
+    'MutableList': 'List',
+    'MutableMap': 'Map',
+    'MutableSet': 'Set',
+    'MutableCollection': 'Collection',
+    'CharSequence': 'String',
+    // Compose units have no Dart type; the value is a logical pixel double.
+    'Dp': 'double',
+    'TextUnit': 'double',
   };
-  return s
-      .replaceAllMapped(RegExp(r'\b\w+\b'), (m) => types[m[0]] ?? m[0]!)
-      .replaceAll(RegExp(r'\s+'), '');
+  var t = s.replaceAll(RegExp(r'\s+'), '');
+  // Library prefixes (`ml.`, `ui.`) are imports, not types.
+  t = t.replaceAll(RegExp(r'\b(?:ml|ui|math|dart\.ui)\.'), '');
+  t = t.replaceAllMapped(RegExp(r'\b\w+\b'), (m) => types[m[0]] ?? m[0]!);
+  t = t
+      .replaceAll('List<double>', 'Float64List')
+      .replaceAll('List<int>', 'Int32List');
+  // Star projection is Dart's Object?.
+  t = t.replaceAll(RegExp(r'(?<=[<,])\*(?=[,>])'), 'Object?');
+  // Nested Kotlin types are flat names in Dart: OverlayStacking.Key.
+  t = t.replaceAllMapped(
+    RegExp(r'\b([A-Z]\w*)\.([A-Z]\w*)\b'),
+    (m) => '${m[1]}${m[2]}',
+  );
+  t = _pairs(t);
+  t = _functions(t);
+  return t;
+}
+
+/// Pair<A,B> and Triple<A,B,C> are Dart records.
+String _pairs(String t) {
+  for (final name in ['Pair', 'Triple']) {
+    while (true) {
+      final i = t.indexOf('$name<');
+      if (i < 0 || (i > 0 && RegExp(r'\w').hasMatch(t[i - 1]))) break;
+      var depth = 0, j = i + name.length;
+      for (; j < t.length; j++) {
+        if (t[j] == '<') depth++;
+        if (t[j] == '>' && --depth == 0) break;
+      }
+      t = '${t.substring(0, i)}(${t.substring(i + name.length + 1, j)})'
+          '${t.substring(j + 1)}';
+    }
+  }
+  return t;
+}
+
+/// Kotlin `(A)->R` and `suspend (A)->R` are Dart `R Function(A)` /
+/// `Future<R> Function(A)`. Dart parameter names in function types are
+/// dropped.
+String _functions(String t) {
+  t = t.replaceAllMapped(
+    RegExp(r'(suspend)?\(([^()]*)\)->([\w<>?,.()]+?)(?=[,>)]|\?$|$)'),
+    (m) => m[1] == null
+        ? '${m[3]}Function(${m[2]})'
+        : 'Future<${m[3]}>Function(${m[2]})',
+  );
+  return t.replaceAllMapped(
+    RegExp(r'Function\(([^()]*)\)'),
+    (m) =>
+        'Function(${m[1]!.split(',').map((p) => p.replaceFirst(RegExp(r'(?<=[\w>?])[a-z]\w*$'), '')).join(',')})',
+  );
+}
+
+/// Kotlin returns synchronously where Dart returns a Future: Flutter reaches
+/// the native map through a platform channel, so these are a platform
+/// constraint rather than a mismatch.
+bool _asyncOnly(String kotlin, String dart) {
+  final m = RegExp(r'^(?:Future|FutureOr)<(.*)>$').firstMatch(norm(dart));
+  return m != null && m[1] == norm(kotlin);
 }
 
 Set<String> compare(List<String> k, Method d) {
@@ -192,7 +264,12 @@ Set<String> compare(List<String> k, Method d) {
   } else if (k[7] == '?' || d.result == '?') {
     diff.add('戻り型推論');
   } else if (norm(k[7]) != norm(d.result)) {
-    diff.add('戻り型');
+    final suspend = RegExp(r'\bsuspend\b').hasMatch(k[9]);
+    if (_asyncOnly(k[7], d.result)) {
+      if (!suspend) diff.add('非同期');
+    } else {
+      diff.add('戻り型');
+    }
   }
   if (norm(k[8]) != norm(d.generics)) diff.add('型引数');
   if (RegExp(r'\b(suspend|operator|infix|inline)\b').hasMatch(k[9]))
@@ -533,7 +610,7 @@ ${fields.map((key) => '| $key | ${contractCounts[key] ?? 0} |').join('\n')}
 
 - 対象は型のメソッドとトップレベル関数。非公開、入れ子型、companion、拡張関数を含みます。Dart の名前付きコンストラクター、hashCode の getter、equals に対する ==、operator get に対する []、ShapeTileRenderer.Painter に対する ShapeTilePainter も比較候補に含めます。入れ子型は末尾名と連結名、拡張は受け手の基本型、WGS84 と WebMercator は定数の実装型も検索します。それ以外のコンストラクター、プロパティとアクセサー、ローカル関数、無名オブジェクト内の宣言、自動生成メソッドは除外します。
 - 対応ファイル・型・名前で検索し、比較時に Dart の先頭の _ を除きます。継承と別ファイルは型の単純名による参考候補です。複数候補は先頭で比較します。オーバーロードは Kotlin 宣言ごとに数え、要確認とします。
-- 正規化一致は引数名・順序・型・必須性・明示既定値、型引数、戻り型などの比較結果です。Int と Long は int、Float と Double は double、Unit は void、Any は Object、Boolean は bool、ByteArray は Uint8List に換算します。数値の精度や範囲は検証しません。
+- 正規化一致は引数名・順序・型・必須性・明示既定値、型引数、戻り型などの比較結果です。Int と Long は int、Float と Double は double、Unit は void、Any は Object、Boolean は bool、ByteArray は Uint8List に換算します。DoubleArray / IntArray などの基本型配列は Dart の型付きリストと基本型の List、Mutable の付くコレクションは付かないもの、Pair / Triple はレコード、`*` は Object?、入れ子の型 `A.B` は `AB`、関数型 `(A) -> R` は `R Function(A)`、Dp と TextUnit は double として比べ、`ml.` などのライブラリ接頭辞は除きます。suspend 関数の結果 T と Dart の Future<T> は一致とします。suspend でない Kotlin の結果 T を Dart が Future<T> / FutureOr<T> で返すものは「非同期」とし、戻り型の差とは分けます（Flutter はプラットフォームチャネル越しに地図へ触るため）。数値の精度や範囲は検証しません。
 - Dart の名前付き引数は「名前付き限定」として区別します。公開範囲の厳密な一致、注釈、型解決、実装本体や実行結果は判定しません。非公開一致は双方 private の場合です。戻り型推論は要確認です。
 - MarkerManager.lock / unlock は JVM ロック、finalize は GC 後処理です。Dart は isolate 内の同期更新と destroy() を使用します。
 
