@@ -1,0 +1,64 @@
+part of 'custom_icons.dart';
+
+class RoundInfoBubbleIcon extends _CustomIcon {
+  RoundInfoBubbleIcon({
+    required this.label,
+    this.fillColor = _white,
+    super.scale = 1,
+    super.iconSize = 32,
+    this.asset,
+    super.debug = false,
+  }) : super(anchor: _bottom, infoAnchor: _bottom);
+  final String label;
+  final ui.Color fillColor;
+  final String? asset;
+
+  RoundInfoBubbleIcon copy({
+    String? label,
+    ui.Color? fillColor,
+    double? scale,
+    double? iconSize,
+    String? asset,
+    bool? debug,
+  }) => RoundInfoBubbleIcon(
+    label: label ?? this.label,
+    fillColor: fillColor ?? this.fillColor,
+    scale: scale ?? this.scale,
+    iconSize: iconSize ?? this.iconSize,
+    asset: asset ?? this.asset,
+    debug: debug ?? this.debug,
+  );
+  static Future<RoundInfoBubbleIcon> create({
+    required String label,
+    ui.Color fillColor = _white,
+    double scale = 1,
+    double iconSize = 32,
+    String? asset,
+    bool debug = false,
+  }) async {
+    final icon = RoundInfoBubbleIcon(
+      label: label,
+      fillColor: fillColor,
+      scale: scale,
+      iconSize: iconSize,
+      asset: asset,
+      debug: debug,
+    );
+    await icon.ready;
+    return icon;
+  }
+
+  @override
+  Future<BitmapIcon> draw() {
+    return _bubble(
+      label,
+      null,
+      asset,
+      fillColor,
+      _black,
+      scale,
+      iconSize,
+      debug,
+    );
+  }
+}

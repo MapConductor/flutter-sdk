@@ -1,0 +1,6 @@
+name: sdk_method_audit
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  analyzer: 14.7.0

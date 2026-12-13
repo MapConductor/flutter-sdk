@@ -1,0 +1,1 @@
+enum MarkerAnimation { Drop, Bounce }

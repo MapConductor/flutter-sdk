@@ -1,0 +1,31 @@
+group 'com.mapconductor.flatter.maplibre'
+version '0.1.0'
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.2'
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.mapconductor.flatter.maplibre'
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+dependencies {
+    compileOnly 'org.maplibre.gl:android-sdk-opengl:13.7.1'
+    compileOnly 'com.squareup.okhttp3:okhttp:5.4.0'
+}

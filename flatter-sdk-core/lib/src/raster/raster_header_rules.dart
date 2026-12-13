@@ -1,0 +1,77 @@
+import 'raster_layer.dart';
+import 'raster_layer_source.dart';
+
+class RasterHeaderRule {
+  const RasterHeaderRule(
+      {required this.host,
+      required this.port,
+      required this.userAgent,
+      required this.extraHeaders});
+
+  final String host;
+  final int? port;
+  final String? userAgent;
+  final Map<String, String> extraHeaders;
+}
+
+class RasterHeaderRuleSet {
+  static final shared = RasterHeaderRuleSet();
+  final _entries =
+      <({WeakReference<Object> owner, List<RasterHeaderRule> rules})>[];
+
+  bool get isEmpty {
+    _purge();
+    return _entries.isEmpty;
+  }
+
+  void setRules(List<RasterHeaderRule> rules, Object owner) {
+    removeRules(owner);
+    if (rules.isNotEmpty)
+      _entries.add((owner: WeakReference(owner), rules: List.of(rules)));
+  }
+
+  void removeRules(Object owner) {
+    _purge();
+    _entries.removeWhere((entry) => identical(entry.owner.target, owner));
+  }
+
+  RasterHeaderRule? headersFor(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return null;
+    _purge();
+    for (final entry in _entries) {
+      for (final rule in entry.rules) {
+        if (rule.host == uri.host.toLowerCase() &&
+            (rule.port == null || (uri.hasPort && rule.port == uri.port)) &&
+            (rule.userAgent != null || rule.extraHeaders.isNotEmpty)) {
+          return rule;
+        }
+      }
+    }
+    return null;
+  }
+
+  void _purge() => _entries.removeWhere((entry) => entry.owner.target == null);
+
+  static List<RasterHeaderRule> makeRules(List<RasterLayerState> states) {
+    final result = <RasterHeaderRule>[];
+    for (final state in states) {
+      final url = switch (state.source) {
+        UrlTemplate(:final template) => template,
+        TileJson(:final url) => url,
+        ArcGisService(:final serviceUrl) => serviceUrl,
+      };
+      final uri = Uri.tryParse(url.split('{').first);
+      if (uri == null || uri.host.isEmpty) continue;
+      final userAgent = state.userAgent.trim();
+      final headers = state.extraHeaders ?? const <String, String>{};
+      if (userAgent.isEmpty && headers.isEmpty) continue;
+      result.add(RasterHeaderRule(
+          host: uri.host.toLowerCase(),
+          port: uri.hasPort ? uri.port : null,
+          userAgent: userAgent.isEmpty ? null : userAgent,
+          extraHeaders: Map.unmodifiable(headers)));
+    }
+    return result;
+  }
+}

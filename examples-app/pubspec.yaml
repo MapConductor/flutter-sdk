@@ -1,0 +1,25 @@
+name: mapconductor_examples
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.14.3
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  maplibre_gl: ^0.28.1
+  flatter_for_maplibre:
+    path: ../flatter-for-maplibre
+  xml: ^6.6.1
+  archive: ^4.7.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+    - assets/boston/
+    - assets/antennas/

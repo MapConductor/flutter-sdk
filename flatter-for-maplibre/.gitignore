@@ -1,0 +1,7 @@
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+pubspec.lock
+
+# Local Swift Package Manager workspace
+/ios/flatter_for_maplibre/.swiftpm/

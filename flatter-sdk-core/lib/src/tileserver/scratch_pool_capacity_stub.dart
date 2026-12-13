@@ -1,0 +1,1 @@
+const scratchPoolCapacity = 2;

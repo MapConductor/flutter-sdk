@@ -1,0 +1,82 @@
+[
+  [
+    0.018,
+    0.004,
+    "DefaultIcon(\n    scale = 0.7f,\n    label = \"0.7\",\n    debug = true,\n),"
+  ],
+  [
+    0.018,
+    0.006,
+    "DefaultIcon(\n    scale = 1.0f,\n    label = \"1.0\",\n    debug = true,\n),"
+  ],
+  [
+    0.018,
+    0.009,
+    "DefaultIcon(\n    scale = 1.4f,\n    label = \"1.4\",\n    debug = true,\n),"
+  ],
+  [
+    0.018,
+    0.013,
+    "DefaultIcon(\n    scale = 2.1f,\n    label = \"2.1\",\n    debug = true,\n),"
+  ],
+  [
+    0.014,
+    0.004,
+    "DefaultIcon()"
+  ],
+  [
+    0.014,
+    0.008,
+    "DefaultIcon(\n    fillColor = Color.Yellow,\n    strokeColor = Color.Black,\n    strokeWidth = 2.dp,\n)"
+  ],
+  [
+    0.014,
+    0.012,
+    "DefaultIcon(\n    fillColor = Color(\n        red = 0x2E,\n        green = 0xF5,\n        blue = 0x27,\n    ),\n    strokeColor = Color(\n        red = 0xFC,\n        green = 0x22,\n        blue = 0x5C,\n    ),\n    label = \"AB\",\n    labelTextColor = Color.White,\n    labelStrokeColor = Color.Black,\n)"
+  ],
+  [
+    0.01,
+    0.004,
+    "DrawableDefaultIcon(\n    backgroundDrawable = icon,\n)"
+  ],
+  [
+    0.01,
+    0.006,
+    "DrawableDefaultIcon(\n    backgroundDrawable = icon,\n    strokeColor = Color.Black,\n    scale = 1.5f,\n)"
+  ],
+  [
+    0.01,
+    0.009,
+    "ImageIcon(\n    drawable = icon,\n    debug = true,\n    anchor = PointF(0.5f, 1.0f),\n)"
+  ],
+  [
+    0.01,
+    0.012,
+    "ImageIcon(\n    drawable = createMarkerWithLabelIcon(label),\n    anchor = Offset(0.5f, 1.0f),\n)"
+  ],
+  [
+    0.002,
+    0.012,
+    "ImageIcon(\n    imageUrl = \"https://…/cluster_red.png\",\n    scale = 0.6f,\n    label = \"URL\",\n    labelPosition = \"bottom\",\n)"
+  ],
+  [
+    0.006,
+    0.004,
+    "CircleIcon(\n    fillColor = Color.Blue,\n    strokeColor = Color.White,\n    strokeWidth = 2.dp,\n)"
+  ],
+  [
+    0.006,
+    0.007,
+    "FlagIcon(\n    fillColor = Color.Green,\n    strokeColor = Color.Gray,\n    strokeWidth = 1.dp,\n)"
+  ],
+  [
+    0.006,
+    0.012,
+    "RoundInfoBubbleIcon(\n    label = \"$$197\",\n    fillColor = Color.White,\n    scale = 1f,\n    iconSize = MarkerIconSize.Small,\n)"
+  ],
+  [
+    0.0,
+    0.004,
+    "RightTailInfoBubbleIcon(\n    label = \"5時間37分\",\n    snippet = \"304マイル\",\n    fillColor = Color.White,\n    labelTextColor = Color.Black,\n    scale = 1f,\n    debug = true,\n)"
+  ]
+]

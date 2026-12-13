@@ -1,0 +1,14 @@
+name: flatter_icons
+description: Flutter marker icons shared by MapConductor renderers.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flatter_sdk_core:
+    path: ../flatter-sdk-core
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
