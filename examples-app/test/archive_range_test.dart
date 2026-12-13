@@ -40,7 +40,6 @@ void main() {
       14,
       x,
       y,
-      client,
       Uri.parse('http://127.0.0.1:${server.port}/test.pmtiles'),
     );
     expect(length, greaterThan(0));

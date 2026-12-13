@@ -3,7 +3,8 @@ import 'dart:typed_data';
 import 'scratch_pool.dart';
 
 import 'tile_png_deflate_store.dart'
-    if (dart.library.io) 'tile_png_deflate_io.dart' as platform;
+    if (dart.library.io) 'tile_png_deflate_io.dart'
+    if (dart.library.js_interop) 'tile_png_deflate_web.dart' as platform;
 
 Uint8List encodeTilePng(int width, int height, Uint8List rgba) {
   final png = TilePngEncoder.encode(rgba, width, height, false);

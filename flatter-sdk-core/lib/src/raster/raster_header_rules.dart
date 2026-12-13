@@ -1,5 +1,6 @@
 import 'dart:developer' as developer;
 
+import '../internal_map_conductor_api.dart';
 import 'raster_layer.dart';
 import 'raster_layer_source.dart';
 
@@ -99,6 +100,24 @@ class RasterHeaderRuleSet {
     developer.log(
         '$provider RasterLayer: ${ignored.join(' / ')} is not supported '
         'and will be ignored. id=${state.id}',
+        name: 'MapConductor',
+        level: 900);
+  }
+
+  /// [warnUnsupported] for a web provider that sends `extraHeaders`: the
+  /// browser never lets a page override `User-Agent`, whatever the provider,
+  /// so only that is reported. Same wording as react-sdk's web warning.
+  @InternalMapConductorApi()
+  static void warnUserAgentUnsupportedOnWeb(
+      String provider, RasterLayerState state) {
+    final ua = state.userAgent.trim();
+    if (ua.isEmpty || ua == RasterLayerState.DEFAULT_USER_AGENT) return;
+    final key = '$provider|${state.id}|userAgent|web';
+    if (!_warnedKeys.add(key)) return;
+    developer.log(
+        '$provider RasterLayer: userAgent is ignored on the web (browsers do '
+        'not allow overriding User-Agent; the value is still passed through on '
+        'Android and iOS). id=${state.id}',
         name: 'MapConductor',
         level: 900);
   }

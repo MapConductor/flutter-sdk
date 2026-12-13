@@ -3,6 +3,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - web/**
 linter:
   rules:
     avoid_print: true

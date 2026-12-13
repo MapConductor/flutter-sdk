@@ -1,6 +1,6 @@
 # MapConductor for MapLibre
 
-Android の `android-for-maplibre` に対応する Flutter パッケージです。状態とイベントは `flatter_sdk_core`、MapLibre Native との通信は `maplibre_gl` を使います。
+Android の `android-for-maplibre` に対応する Flutter パッケージです。状態とイベントは `flatter_sdk_core`、MapLibre Native（web では maplibre-gl-js）との通信は `maplibre_gl` を使います。Android、iOS、Flutter web に対応します（web の制限は「Flutter web」の節）。
 
 ```yaml
 dependencies:
@@ -50,6 +50,37 @@ iOS のサンプルは iOS 15.5 以上を対象とし、ローカル配信には
 Android と iOS では `RasterLayerState.userAgent` と `extraHeaders` をコアの配信先ルールに従って適用します。MapLibre Native の HTTP クライアントはプロセスで共有され、同じホストとポートに一致するリクエストにも適用されます。複数のルールが一致すると先頭のルールを使います。最後の規則を解除すると Android は既定クライアント、iOS は以前のネットワークデリゲートに戻ります。プラグイン独自の HTTP クライアント設定との併用は未検証です。
 
 Flutter の状態復元にはアプリの `restorationScopeId` と各 `MapLibreMapView` の一意な `restorationId` を指定します。`MapLibreMapViewSaver` はデザイン、帰属表示条件、カメラ、ジェスチャー設定を保存します。オーバーレイは `onMapReady` で再構成します。
+
+## Flutter web
+
+同じ API・同じ動作で web でも動きます。`maplibre_gl` の web 実装が maplibre-gl-js 6 を読み込み、MapConductor はその上に次の 2 つのプロトコルを `maplibregl.addProtocol` で登録します。登録は地図の生成時（最初のソースを足す前）に 1 回だけ行い、ページ全体で共有されるので複数の地図やスタイルの再読み込みにも残ります。web にはメソッドチャンネルが無く、`RasterHeaderPlugin` は使いません（pubspec の web プラットフォームは何もしない登録クラスです）。
+
+- `mc-local-tile://`: マーカー・円・ポリゴン・ポリラインのタイル、`LocalTileServer` に登録したラスター。ループバック HTTP の代わりに `LocalTileServer.resolveInProcess` がプロセス内で応答します。描画失敗はプロミスの reject になり、maplibre は穴をキャッシュせず再要求します。取り消しは maplibre の `AbortController` で伝わります（react-sdk の `registerMapLibreTileProtocol` と同じ方式）。
+- `mc-headers+https://`、`mc-headers+http://`: `extraHeaders` を持つラスター。maplibre-gl-js は `transformRequest` を地図の生成時にしか受け取らず、`maplibre_gl` もそれを公開していないため、ヘッダーが必要なホストのタイル URL にだけこの接頭辞を付け、ヘッダー付きの `fetch` で取得します。TileJSON の場合は中のタイル URL も同じ扱いにします。
+
+| 機能 | Android / iOS | Web |
+| --- | --- | --- |
+| 地図・カメラ・ジェスチャー・投影・状態復元 | ○ | ○ |
+| マーカー（ネイティブ・タイル・ドラッグ・アニメーション・InfoBubble・クラスタリング） | ○ | ○ |
+| 円・ポリゴン・ポリライン・矩形・地上画像（ネイティブ／タイル） | ○ | ○ |
+| ラスターレイヤー | ○ | ○ |
+| `RasterLayerState.extraHeaders` | ○ | ○（`fetch` で送信。配信元が CORS のプリフライトでそのヘッダーを許可している必要があります） |
+| `RasterLayerState.userAgent` | ○ | ×（ブラウザは User-Agent の上書きを許しません。react-sdk と同じく一度だけ警告をログに出します） |
+| 画像 URL のアイコン・地上画像 | ○ | ○（CORS が必要。file: は不可） |
+| スタイルの差分適用 | ○ | ○ |
+
+web での統合テストは chromedriver を使って `flutter drive` で実行します（`example/test_driver/integration_test.dart`）。chromedriver は Chrome と同じメジャーバージョンを用意し、`--port=4444` で起動しておきます。
+
+```sh
+cd example
+chromedriver --port=4444 &
+flutter drive --driver=test_driver/integration_test.dart \
+  --target=integration_test/maplibre_device_test.dart \
+  -d web-server --browser-name=chrome --headless
+flutter build web
+```
+
+web のヘッダー検証はブラウザ内にサーバーを立てられないため、テスト用の架空ホストに対する `window.fetch` を差し替えて、プロトコルが送ったヘッダーを記録します。ヘッダー無しのラスターは maplibre-gl-js が `<img>` で直接読むので、その場合は書き換えの根拠になる規則が空であることを確かめます。プロトコル単体のテストは `flutter test --platform chrome test/web` です。
 
 ## 実機で検証する
 

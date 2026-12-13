@@ -7,6 +7,8 @@ typedef _Response = ({
   String cacheControl
 });
 
+const String? inProcessScheme = null;
+
 class LocalTileServerTransport {
   static Future<LocalTileServerTransport> bind() async =>
       throw UnsupportedError('Loopback HTTP requires Dart IO');
@@ -21,3 +23,6 @@ class LocalTileServerTransport {
 
 Future<Uint8List?> readRouteFile(String root, List<String> relative) async =>
     null;
+
+Future<_Response?> resolveInProcess(Uri uri, bool Function() isCancelled) =>
+    Future.value(null);

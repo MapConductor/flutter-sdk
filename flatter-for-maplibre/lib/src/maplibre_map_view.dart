@@ -9,6 +9,8 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'maplibre_default_marker_icon.dart';
 import 'maplibre_map_view_holder.dart';
 import 'maplibre_view_controller.dart';
+import 'web/maplibre_web_protocols_stub.dart'
+    if (dart.library.js_interop) 'web/maplibre_web_protocols.dart';
 import 'maplibre_shape_overlay_renderer.dart';
 import 'groundimage/maplibre_ground_image_controller.dart';
 import 'groundimage/maplibre_ground_image_overlay_renderer.dart';
@@ -147,6 +149,11 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   void _designChanged() {
     if (_loadedStyle != widget.state.mapDesignType.styleJsonURL) {
       _styleTarget?.invalidate();
+      // The new style replaces the current one from here on, as android-sdk
+      // sees `map.style` go null on setStyle: overlays wait for restoreStyle
+      // instead of touching a style that is going away (maplibre_gl's web
+      // implementation refuses every call then with STYLE_NOT_READY).
+      _controller?.holder.styleLoaded = false;
     }
     _saveState();
     if (mounted) setState(() {});
@@ -186,6 +193,9 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   Future<MapLibreViewController?> _create(
     ml.MapLibreMapController native,
   ) async {
+    // Web: local tiles and header-bearing rasters load through maplibre
+    // protocols, which must exist before the first source uses them.
+    ensureMapLibreWebProtocols();
     if (widget.enableLocalTiles) {
       final server = await LocalTileServer.startServer();
       if (!mounted) {

@@ -5,7 +5,8 @@
 置いています（`ClusterPlanner.kt` → `cluster_planner.dart`）。クラス名・引数名・
 既定値・アルゴリズムは Kotlin 版と同じです。プロバイダに依存せず、地図のサービス
 レジストリにある `MarkerRenderingSupport` を使って描きます（MapLibre は
-`flatter_for_maplibre` が登録します）。
+`flatter_for_maplibre` が登録します）。Android、iOS、Flutter web で同じように動きます
+（web ではクラスタのタイルが `mc-local-tile://` 経由でプロセス内に配信されます）。
 
 ```yaml
 dependencies:

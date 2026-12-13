@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show PlatformException;
+
 import 'package:flatter_sdk_core/flatter_sdk_core.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
@@ -59,6 +61,12 @@ class MapLibreMarkerOverlayRenderer
 
   /// Style image ids by bitmap. maplibre_gl takes PNG bytes per id.
   final _images = Map<BitmapIcon, String>.identity();
+
+  /// Image ids handed out while the style was loading: maplibre_gl refuses
+  /// `addImage` then (STYLE_NOT_READY; always on the web, which reloads
+  /// asynchronously). They are added before the next draw instead of dropping
+  /// the marker.
+  final _pendingImages = <String>{};
   // Shared by every renderer: a map's style images are one namespace, and
   // each strategy group (clustering) has a renderer of its own.
   static var _nextImageId = 0;
@@ -85,8 +93,18 @@ class MapLibreMarkerOverlayRenderer
           if (_bitmaps[entity.state.id] case final icon?) icon,
     };
     _images.removeWhere((icon, _) => !used.contains(icon));
+    _pendingImages.removeWhere((id) => !_images.containsValue(id));
     for (final MapEntry(key: icon, value: id) in _images.entries.toList()) {
+      _pendingImages.remove(id);
       await _addImage(id, icon);
+    }
+  }
+
+  /// Adds the images [_pendingImages] holds, before a draw uses them.
+  Future<void> _addPendingImages() async {
+    if (_pendingImages.isEmpty) return;
+    for (final MapEntry(key: icon, value: id) in _images.entries.toList()) {
+      if (_pendingImages.remove(id)) await _addImage(id, icon);
     }
   }
 
@@ -108,6 +126,9 @@ class MapLibreMarkerOverlayRenderer
     if (width <= 0) return false;
     try {
       await map.addImage(id, bytes, false, width / icon.size.width);
+    } on PlatformException catch (error) {
+      if (error.code != 'STYLE_NOT_READY') return false;
+      _pendingImages.add(id);
     } catch (_) {
       return false;
     }
@@ -212,6 +233,7 @@ class MapLibreMarkerOverlayRenderer
 
   Future<void> redraw() => _drawing.withLock(() async {
     if (!holder.styleLoaded || _disposed) return;
+    await _addPendingImages();
     await markerLayer.draw(markerManager.allEntities(), map);
   });
 
@@ -231,6 +253,7 @@ class MapLibreMarkerOverlayRenderer
     }
     await _drawing.withLock(() async {
       if (!holder.styleLoaded || _disposed) return;
+      await _addPendingImages();
       await markerLayer.draw(target, map);
     });
   }
@@ -244,6 +267,7 @@ class MapLibreMarkerOverlayRenderer
     if (markerLayer.wouldSkipDraw(target)) return;
     await _drawing.withLock(() async {
       if (!holder.styleLoaded || _disposed) return;
+      await _addPendingImages();
       await markerLayer.draw(target, map);
     });
   }

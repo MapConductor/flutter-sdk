@@ -59,11 +59,13 @@ List<Json> parseKml(String input) {
 List<Json> boston(ByteData data, GeoRectBounds bounds, {int? area}) {
   int i = 14, lat = 0, lon = 0;
   int u8() => data.getUint8(i++);
+  // Arithmetic rather than bit operators: on the web those are unsigned
+  // 32-bit, which turns a negative zigzag delta into a huge positive one.
   int number() {
-    int v = 0;
-    for (int shift = 0; shift <= 35; shift += 7) {
+    int v = 0, scale = 1;
+    for (int shift = 0; shift <= 35; shift += 7, scale *= 128) {
       final b = u8();
-      v |= (b & 127) << shift;
+      v += (b & 127) * scale;
       if (b < 128) return v;
     }
     throw const FormatException('MCPG varint');
@@ -71,7 +73,7 @@ List<Json> boston(ByteData data, GeoRectBounds bounds, {int? area}) {
 
   int delta() {
     final n = number();
-    return (n >> 1) ^ -(n & 1);
+    return n.isOdd ? -((n + 1) ~/ 2) : n ~/ 2;
   }
 
   if (data.getUint32(0) != 0x4d435047 || data.getUint32(4, Endian.little) != 2)

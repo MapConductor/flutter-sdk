@@ -29,8 +29,7 @@ class _StoreMapPageState extends State<StoreMapPage> {
 
   Future<void> directions(MarkerState m) async {
     try {
-      await const MethodChannel('com.mapconductor.examples/directions')
-          .invokeMethod<void>('open', model.onDirectionButtonClick(m));
+      await openDirections(model.onDirectionButtonClick(m));
     } on PlatformException catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context)

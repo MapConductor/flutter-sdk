@@ -9,6 +9,9 @@ typedef _Response = ({
   String cacheControl
 });
 
+/// Loopback HTTP needs no custom scheme.
+const String? inProcessScheme = null;
+
 class LocalTileServerTransport {
   LocalTileServerTransport._(this._server);
 
@@ -82,3 +85,7 @@ Future<Uint8List?> readRouteFile(String root, List<String> relative) async {
     return null;
   }
 }
+
+/// Requests arrive over HTTP; nothing resolves in-process.
+Future<_Response?> resolveInProcess(Uri uri, bool Function() isCancelled) =>
+    Future.value(null);

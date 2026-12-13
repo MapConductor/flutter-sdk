@@ -3,7 +3,8 @@ import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'remote_image_loader_stub.dart'
-    if (dart.library.io) 'remote_image_loader_io.dart' as platform;
+    if (dart.library.io) 'remote_image_loader_io.dart'
+    if (dart.library.js_interop) 'remote_image_loader_web.dart' as platform;
 
 typedef RemoteImageFetch = FutureOr<Uint8List?> Function(String url);
 

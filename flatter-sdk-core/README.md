@@ -36,15 +36,29 @@ void main() {
 | `raster` | `lib/src/raster` | レイヤーの状態、配信元、宛先別のヘッダー規則、独立マウントとスタイル再適用 |
 | `controller` | `lib/src/controller` | 登録と種別別の配送、ネイティブ描画ハンドルの同期、当たり判定の配送順、重なり順 |
 | `shapetile` | `lib/src/shapetile` | 図形タイル用の空間索引、描画命令、PNG 生成、タイルキャッシュ |
-| `tileserver` | `lib/src/tileserver` | タイル要求、準備・描画インターフェース、ネイティブのループバック HTTP |
+| `tileserver` | `lib/src/tileserver` | タイル要求、準備・描画インターフェース、ネイティブのループバック HTTP、web のプロセス内応答 |
 
 ## 対応範囲
 
 - 可視領域は `MapViewHolderInterface.buildVisibleRegion` で組み立てます。ビューポートサイズはドライバーの `viewportSizePx()` か呼び出し側の `size:` で指定します。
 - 六角形セルの集計は Kotlin 版と同じく `List<MarkerState>` を受け取ります。画像とカラーは、Dart 側でそれぞれエンコード済み画像バイト列と ARGB 整数を使います。
-- タイルサーバーはネイティブの Dart IO で動作し、起動と描画は `Future` を返します。ブラウザではループバックサーバーを起動できません。画像 URL の既定ローダーはネイティブで HTTP、HTTPS、file、data に対応し、ブラウザでは data またはアプリの注入したローダーを使います。
+- タイルサーバーは Android / iOS では Dart IO のループバック HTTP、Flutter web ではプロセス内の応答で動作します（下記「Flutter web」）。起動と描画は `Future` を返します。画像 URL の既定ローダーはネイティブで HTTP、HTTPS、file、data、ブラウザでは HTTP、HTTPS（`fetch`、CORS に従う）、blob、data に対応します。
 - ネイティブ描画はプロバイダーのレンダラー実装を受け取ります。マーカーの既定アイコンもプロバイダーから供給します。コントローラーとコールバックはフェイクレンダラーで検証しています。
 - 地図 SDK ごとのドライバー、ソフトウェア描画に対する GPU 最適化、ファイルベースの図形格納、スタイルコンパイラーやラスタライザーへの接続、ジェスチャーと描画の実機テストには未移植部分があります。
+
+## Flutter web
+
+`dart:io` を使う部分は条件付き import で切り替えています。公開 API はプラットフォームで変わりません。
+
+| 部分 | Android / iOS | Web |
+| --- | --- | --- |
+| `LocalTileServer` | `http://127.0.0.1:<port>` のループバック HTTP | `mc-local-tile://s<n>` を配り、`LocalTileServer.resolveInProcess` がプロセス内で応答します。経路・`TileProviderInterface`・応答の意味（空き＝透明 PNG の 200、描画失敗・取り消し＝503、未知の経路＝404）は HTTP 版と同じです。地図ライブラリ側がこのスキームを受け付ける必要があり、MapLibre は `flatter_for_maplibre` が `maplibregl.addProtocol` で登録します（react-sdk の `mc-local-tile` と同じ方式）。`registerFiles` はディスクを読めないので `fallback` だけで応答します |
+| マーカーアイコン PNG の展開 | `dart:io` の zlib | package:archive の純 Dart 実装 |
+| タイル PNG の圧縮 | `dart:io` の zlib | package:archive の deflate（レベル 1）。256 px の空タイルは約 1.2 KB |
+| 画像 URL（`ImageIcon.imageUrl`、`GroundImageState`） | HttpClient / file | ブラウザの `fetch`。配信元が CORS を許可している必要があります。file は読めません |
+| 円タイルのファイル格納 | 一時ディレクトリ | メモリ（従来どおり） |
+
+`LocalTileServer.inProcessScheme`、`resolveInProcess`、`LocalTileResponse`、`RasterHeaderRuleSet.warnUserAgentUnsupportedOnWeb` はドライバー向け（`@InternalMapConductorApi`）です。web の経路は `flutter test --platform chrome test/web` で検証します。
 
 ## 図形タイル
 
@@ -76,6 +90,7 @@ Dart の既定レンダラーは描画命令をソフトウェアで PNG に変�
 dart pub get
 dart analyze
 dart test
+flutter test --platform chrome test/web   # web の経路（タイル応答、PNG 展開・圧縮、画像取得）
 ```
 
 `test/resources` の投影・グリッド・ズームの期待値は Android コアのテストデータを使用しています。

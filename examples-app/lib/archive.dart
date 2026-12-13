@@ -1,5 +1,8 @@
-import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'platform/platform.dart';
 
 typedef _Entry = ({int id, int run, int offset, int length});
 
@@ -18,9 +21,17 @@ class Archive {
   final _leaves = <int, List<_Entry>>{};
   int get minZoom => data.getUint8(100);
   int get maxZoom => data.getUint8(101);
-  int _long(int i) => data.getUint64(i, Endian.little);
+  // Two 32-bit halves: dart2js has no 64-bit ByteData accessors, and every
+  // offset in these archives is far below 2^53.
+  int _long(int i) =>
+      data.getUint32(i, Endian.little) +
+      data.getUint32(i + 4, Endian.little) * 0x100000000;
   static int tileId(int z, int x, int y) {
-    var d = ((1 << (2 * z)) - 1) ~/ 3;
+    // (4^z - 1) / 3 tiles above zoom z, summed without a 2z-bit shift.
+    var d = 0;
+    for (int i = 0; i < z; i++) {
+      d = d * 4 + 1;
+    }
     for (int s = (1 << z) >> 1; s > 0; s >>= 1) {
       final rx = x & s == 0 ? 0 : 1, ry = y & s == 0 ? 0 : 1;
       d += s * s * ((3 * rx) ^ ry);
@@ -39,7 +50,7 @@ class Archive {
     final bytes = Uint8List.sublistView(data, offset, offset + size);
     return switch (compression) {
       1 => bytes,
-      2 => gzip.decode(bytes),
+      2 => gunzip(bytes),
       _ => throw UnsupportedError('PMTiles compression $compression'),
     };
   }
@@ -48,10 +59,11 @@ class Archive {
     final bytes = _read(offset, length, data.getUint8(97));
     int pos = 0;
     int read() {
-      int n = 0;
-      for (int shift = 0; shift < 63; shift += 7) {
+      // Multiplication, not `<<`: on the web shifts are 32-bit.
+      int n = 0, scale = 1;
+      for (int shift = 0; shift < 63; shift += 7, scale *= 128) {
         final b = bytes[pos++];
-        n |= (b & 127) << shift;
+        n += (b & 127) * scale;
         if (b < 128) return n;
       }
       throw const FormatException('Invalid PMTiles varint');
@@ -110,33 +122,30 @@ class Archive {
     throw const FormatException('PMTiles directory depth');
   }
 
-  Future<List<int>?> raw(
-    int z,
-    int x,
-    int y,
-    HttpClient client,
-    Uri? url,
-  ) async {
+  Future<List<int>?> raw(int z, int x, int y, Uri? url) async {
     final entry = lookup(z, x, y);
     if (entry == null) return null;
     final start = _long(56) + entry.offset;
     if (url == null) return _read(start, entry.length, 1);
-    final req = await client.getUrl(url);
-    req.headers.set('Accept-Encoding', 'identity');
-    req.headers.set('Range', 'bytes=$start-${start + entry.length - 1}');
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    if (res.statusCode != 206 ||
-        !(res.headers.value('content-range') ?? '').startsWith(
-          'bytes $start-',
-        )) {
-      await res.drain();
-      throw HttpException('Invalid PMTiles range response ${res.statusCode}');
+    final res = await fetchBytes(
+      url.toString(),
+      raw: true,
+      headers: {
+        'Accept-Encoding': 'identity',
+        'Range': 'bytes=$start-${start + entry.length - 1}',
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    // A browser shows Content-Range only when the server exposes it to CORS;
+    // there the length check below is what rules out a whole-file answer.
+    final range = res.header('content-range');
+    if (res.status != 206 ||
+        (range == null ? !kIsWeb : !range.startsWith('bytes $start-'))) {
+      throw FetchException('Invalid PMTiles range response ${res.status}');
     }
-    final bytes = BytesBuilder();
-    await res.timeout(const Duration(seconds: 20)).forEach(bytes.add);
-    if (bytes.length != entry.length)
+    if (res.body.length != entry.length)
       throw FormatException('PMTiles tile length');
-    return bytes.takeBytes();
+    return res.body;
   }
 
   // Both sample archives have a single root directory and no leaf pages.
@@ -146,8 +155,8 @@ class Archive {
     final dir = BytesBuilder(), payload = BytesBuilder();
     void put(int n) {
       while (n >= 128) {
-        dir.addByte((n & 127) | 128);
-        n >>= 7;
+        dir.addByte((n % 128) | 128);
+        n ~/= 128;
       }
       dir.addByte(n);
     }
@@ -168,7 +177,7 @@ class Archive {
     for (int i = 0; i < ids.length; i++) {
       put(i == 0 ? 1 : 0);
     }
-    final rootBytes = gzip.encode(dir.takeBytes());
+    final rootBytes = gzipBytes(dir.takeBytes());
     final metadata = _read(_long(24), _long(32), 1);
     final offset = 127 + rootBytes.length + metadata.length;
     final header = Uint8List.fromList(_read(0, 127, 1));
@@ -187,7 +196,9 @@ class Archive {
       ids.length,
     ];
     for (final (i, n) in fields.indexed) {
-      h.setUint64(8 + 8 * i, n, Endian.little);
+      h
+        ..setUint32(8 + 8 * i, n % 0x100000000, Endian.little)
+        ..setUint32(12 + 8 * i, n ~/ 0x100000000, Endian.little);
     }
     for (final (i, v) in bounds.indexed) {
       h.setInt32(102 + 4 * i, (v * 1e7).round(), Endian.little);
@@ -210,23 +221,19 @@ class Archive {
 
 class ArchiveServer {
   ArchiveServer._(this.http);
-  final HttpServer http;
+  final LocalEndpoint http;
   final archives = <String, Archive>{};
   final saved = <String, Archive>{};
-  final client = HttpClient()
-    ..autoUncompress = false
-    ..connectionTimeout = const Duration(seconds: 10);
   bool airplane = false, fixture = false;
   int generation = 0;
   int fallbacks = 0;
   final cache = <String, Future<List<int>?>>{};
-  File file(String name) =>
-      File('${Directory.systemTemp.path}/mc-area-$name.pmtiles');
+
+  /// Where an extracted archive is kept (see [writeFile]).
+  String file(String name) => 'mc-area-$name.pmtiles';
   Future<void> load(String name) async {
-    if (!fixture && await file(name).exists())
-      saved[name] = Archive(
-        ByteData.sublistView(await file(name).readAsBytes()),
-      );
+    final bytes = fixture ? null : await readFile(file(name));
+    if (bytes != null) saved[name] = Archive(ByteData.sublistView(bytes));
   }
 
   Future<List<int>?> raw(String name, int z, int x, int y) {
@@ -238,85 +245,69 @@ class ArchiveServer {
     final key = '$name/$z/$x/$y';
     return cache.putIfAbsent(
       key,
-      () => archives[name]!
-          .raw(z, x, y, client, fixture ? null : url)
-          .catchError((Object error) {
-            if (fallbacks++ == 0)
-              stderr.writeln('PMTiles range failed: $error');
-            return archives[name]!.raw(z, x, y, client, null);
-          }),
+      () => archives[name]!.raw(z, x, y, fixture ? null : url).catchError((
+        Object error,
+      ) {
+        if (fallbacks++ == 0) logError('PMTiles range failed: $error');
+        return archives[name]!.raw(z, x, y, null);
+      }),
     );
   }
 
   void dispose() {
-    client.close(force: true);
-    http.close(force: true);
+    http.close();
   }
 
   final hits = <String, int>{};
   static Future<ArchiveServer> start() async {
-    final server = ArchiveServer._(
-      await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+    late final ArchiveServer server;
+    server = ArchiveServer._(
+      await LocalEndpoint.start((path) => server._serve(path)),
     );
-    server.http.listen(server._serve);
     return server;
   }
 
-  String get glyphTemplate =>
-      'http://127.0.0.1:${http.port}/fonts/{fontstack}/{range}.pbf';
+  String get glyphTemplate => '${http.baseUrl}/fonts/{fontstack}/{range}.pbf';
   final glyphs = <String, Uint8List>{};
-  Directory get fonts => Directory('${file('florence').path}.fonts');
+  String get fonts => '${file('florence')}.fonts';
   Future<Uint8List?> glyph(String name) async {
     if (!RegExp(r'^\d+-\d+\.pbf$').hasMatch(name)) return null;
-    final local = File('${fonts.path}/$name');
-    if (!fixture && await local.exists()) return local.readAsBytes();
+    final local = fixture ? null : await readFile('$fonts/$name');
+    if (local != null) return local;
     if (airplane || fixture) return null;
     if (glyphs.containsKey(name)) return glyphs[name];
-    final req = await client.getUrl(
-      Uri.parse(
-        'https://protomaps.github.io/basemaps-assets/fonts/Noto%20Sans%20Regular/$name',
-      ),
+    final res = await fetchBytes(
+      'https://protomaps.github.io/basemaps-assets/fonts/Noto%20Sans%20Regular/$name',
+      raw: true,
+      headers: const {'Accept-Encoding': 'identity'},
+      timeout: const Duration(seconds: 20),
     );
-    req.headers.set('Accept-Encoding', 'identity');
-    final res = await req.close().timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) {
-      await res.drain();
-      return null;
-    }
-    final out = BytesBuilder();
-    await res.timeout(const Duration(seconds: 20)).forEach(out.add);
-    return glyphs[name] = out.takeBytes();
+    if (res.status != 200) return null;
+    return glyphs[name] = res.body;
   }
 
   Future<void> saveFonts() async {
     if (fixture) return;
     await glyph('0-255.pbf');
-    await fonts.create(recursive: true);
     for (final e in glyphs.entries.toList()) {
-      await File('${fonts.path}/${e.key}').writeAsBytes(e.value, flush: true);
+      await writeFile('$fonts/${e.key}', e.value);
     }
   }
 
   String template(String name) =>
-      'http://127.0.0.1:${http.port}/$name/{z}/{x}/{y}?v=$generation';
-  Future<void> _serve(HttpRequest request) async {
-    final path = request.uri.pathSegments;
-    final response = request.response;
+      '${http.baseUrl}/$name/{z}/{x}/{y}?v=$generation';
+  Future<EndpointReply> _serve(List<String> path) async {
     try {
       if (path.length == 3 &&
           path.first == 'fonts' &&
           path[1] == 'Noto Sans Regular') {
         final data = await glyph(path.last);
-        if (data == null) {
-          response.statusCode = 204;
-        } else {
-          response.add(data);
-        }
-        return;
+        return data == null
+            ? const EndpointReply(204)
+            : EndpointReply(200, data);
       }
       if (path.length != 4 || !archives.containsKey(path.first)) {
-        response.statusCode = 404;
-        return;
+        return const EndpointReply(404);
       }
       final name = path.first;
       final z = int.parse(path[1]),
@@ -325,26 +316,21 @@ class ArchiveServer {
       List<int>? tile = saved[name]?.getTile(z, x, y);
       if (tile == null && !airplane) {
         final bytes = await raw(name, z, x, y);
-        if (bytes != null)
-          tile = name == 'florence' ? gzip.decode(bytes) : bytes;
+        if (bytes != null) tile = name == 'florence' ? gunzip(bytes) : bytes;
       }
-      if (tile == null) {
-        response.statusCode = 204;
-        return;
-      }
-      response.headers.contentType = ContentType.parse(
+      if (tile == null) return const EndpointReply(204);
+      hits[name] = (hits[name] ?? 0) + 1;
+      return EndpointReply(
+        200,
+        Uint8List.fromList(tile),
         name == 'florence'
             ? 'application/vnd.mapbox-vector-tile'
             : 'image/webp',
       );
-      response.add(tile);
-      hits[name] = (hits[name] ?? 0) + 1;
     } on FormatException {
-      response.statusCode = 400;
+      return const EndpointReply(400);
     } on Exception {
-      response.statusCode = 502;
-    } finally {
-      await response.close();
+      return const EndpointReply(502);
     }
   }
 }

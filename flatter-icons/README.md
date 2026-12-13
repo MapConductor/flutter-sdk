@@ -1,6 +1,6 @@
 # MapConductor Flutter Icons
 
-Flutter の地図エンジン間で共有するマーカー描画です。公開 API は `package:flatter_icons/flatter_icons.dart` から利用できます。`flatter_for_maplibre` も同じ型を公開しています。
+Flutter の地図エンジン間で共有するマーカー描画です。公開 API は `package:flatter_icons/flatter_icons.dart` から利用できます。`flatter_for_maplibre` も同じ型を公開しています。描画は `dart:ui` だけを使い、Android、iOS、Flutter web で動作します（文字の組版は各プラットフォームのフォントに従います）。
 
 ```dart
 final pin = DefaultMarkerIcon(label: '信州大学', labelPosition: 'left top');

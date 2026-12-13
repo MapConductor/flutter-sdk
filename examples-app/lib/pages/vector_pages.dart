@@ -15,16 +15,9 @@ class VectorOptions {
 extension VectorPages on DemoState {
   bool get vectorPage => id == 'vector-style' || id == 'vector-tile';
   Future<Json> fetchStyle(String url) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
-    try {
-      final req = await client.getUrl(Uri.parse(url));
-      final res = await req.close().timeout(const Duration(seconds: 20));
-      if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
-      return jsonDecode(await utf8.decoder.bind(res).join()) as Json;
-    } finally {
-      client.close(force: true);
-    }
+    final res = await fetchBytes(url, timeout: const Duration(seconds: 20));
+    if (res.status != 200) throw FetchException('HTTP ${res.status}');
+    return jsonDecode(utf8.decode(res.body)) as Json;
   }
 
   Future<void> loadVector() async {

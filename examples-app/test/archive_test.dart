@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,9 +28,7 @@ void main() {
           .floor();
       final y = ((1 - p.y / WEB_MERCATOR_MAX_EXTENT_METERS) * (1 << (z - 1)))
           .floor();
-      final client = HttpClient();
-      addTearDown(() => client.close(force: true));
-      final raw = await a.raw(z, x, y, client, null);
+      final raw = await a.raw(z, x, y, null);
       final output = a.subset(
         {Archive.tileId(z, x, y): raw!},
         [lon - .01, lat - .01, lon + .01, lat + .01],

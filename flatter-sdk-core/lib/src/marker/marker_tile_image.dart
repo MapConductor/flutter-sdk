@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
 import 'marker_tile_inflate_stub.dart'
-    if (dart.library.io) 'marker_tile_inflate_io.dart' as platform;
+    if (dart.library.io) 'marker_tile_inflate_io.dart'
+    if (dart.library.js_interop) 'marker_tile_inflate_web.dart' as platform;
 
 class MarkerTileImage {
   MarkerTileImage(this.width, this.height, Uint8List rgba)

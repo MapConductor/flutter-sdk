@@ -3,6 +3,8 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../maplibre_overlay_stacking.dart';
 import '../maplibre_map_view_holder.dart';
+import '../web/maplibre_web_protocols_stub.dart'
+    if (dart.library.js_interop) '../web/maplibre_web_protocols.dart';
 
 typedef MapLibreRasterLayerHandle = ({String sourceId, String layerId});
 
@@ -70,16 +72,20 @@ class MapLibreRasterLayerOverlayRenderer
       if (state != null) {
         final source = switch (state.source) {
           final UrlTemplate url => ml.RasterSourceProperties(
-            tiles: [url.template],
+            tiles: [mapLibreWebRasterUrl(url.template)],
             tileSize: url.tileSize.toDouble(),
             minzoom: url.minZoom?.toDouble(),
             maxzoom: url.maxZoom?.toDouble(),
             scheme: url.scheme == TileScheme.TMS ? 'tms' : 'xyz',
           ),
-          final TileJson tile => ml.RasterSourceProperties(url: tile.url),
+          final TileJson tile => ml.RasterSourceProperties(
+            url: mapLibreWebRasterUrl(tile.url),
+          ),
           final ArcGisService service => ml.RasterSourceProperties(
             tiles: [
-              '${service.serviceUrl.replaceFirst(RegExp(r'/+$'), '')}/tile/{z}/{y}/{x}',
+              mapLibreWebRasterUrl(
+                '${service.serviceUrl.replaceFirst(RegExp(r'/+$'), '')}/tile/{z}/{y}/{x}',
+              ),
             ],
             tileSize: 256,
           ),

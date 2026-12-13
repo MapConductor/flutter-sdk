@@ -17,12 +17,26 @@ abstract final class MapLibreRasterHeaderInjector {
       _ownerIds[owner] ??= ++_nextOwner;
 
   static bool get _supported =>
-      !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Replaces one registrant's rules.
+  ///
+  /// On the web the rules go to [RasterHeaderRuleSet.shared], where the
+  /// renderer and the `mc-headers+` protocol read them
+  /// (`maplibre_web_protocols.dart`). `extraHeaders` is sent; `userAgent`
+  /// cannot be set by a page and is reported, as react-sdk does.
   static Future<void> apply(List<RasterLayerState> states, Object owner) async {
+    if (kIsWeb) {
+      RasterHeaderRuleSet.shared.setRules(
+        RasterHeaderRuleSet.makeRules(states),
+        owner,
+      );
+      for (final state in states) {
+        RasterHeaderRuleSet.warnUserAgentUnsupportedOnWeb('MapLibre', state);
+      }
+      return;
+    }
     if (!_supported) return;
     final rules = RasterHeaderRuleSet.makeRules(states);
     await _replace(owner, rules);
@@ -30,6 +44,10 @@ abstract final class MapLibreRasterHeaderInjector {
 
   /// Removes one registrant's rules.
   static Future<void> remove(Object owner) async {
+    if (kIsWeb) {
+      RasterHeaderRuleSet.shared.removeRules(owner);
+      return;
+    }
     if (!_supported) return;
     await _replace(owner, const []);
   }

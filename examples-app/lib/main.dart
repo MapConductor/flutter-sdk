@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -9,8 +8,7 @@ import 'sections.dart';
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart';
 import 'package:flatter_marker_clustering/flatter_marker_clustering.dart';
-import 'package:flutter/services.dart'
-    show rootBundle, MethodChannel, PlatformException;
+import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'package:material_ui/material_ui.dart' hide Offset, ImageIcon;
 
@@ -23,6 +21,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'data.dart';
 import 'offline.dart';
 import 'archive.dart';
+import 'platform/platform.dart';
 
 part 'layers.dart';
 part 'pages/pmtiles_page.dart';
@@ -198,7 +197,7 @@ class DemoState extends State<Demo> {
   int bostonArea = 0;
   int count = 0, variant = 0;
   final layerIds = <String>[];
-  HttpServer? probe;
+  HeaderEcho? probe;
   ArchiveServer? archives;
   AntennaTiles? antennas;
   int carrierMask = 15;
@@ -398,7 +397,7 @@ class DemoState extends State<Demo> {
       );
     } else if (id == 'raster-header') {
       await c.unmountRasterLayer('tiles');
-      await probe?.close(force: true);
+      await probe?.close();
       await raster();
     }
   });
@@ -408,7 +407,7 @@ class DemoState extends State<Demo> {
     clearBounds?.cancel();
     campus.debounce?.cancel();
     rasterTimer?.cancel();
-    probe?.close(force: true);
+    probe?.close();
     if (id == 'offline-map') package.dispose();
     localServer?.stop();
     archives?.dispose();

@@ -32,10 +32,7 @@ extension PMTilesPage on DemoState {
       server.saved[name] = Archive(ByteData.sublistView(bytes));
     } else {
       if (name == 'florence') await server.saveFonts();
-      final file = server.file(name);
-      final temp = File('${file.path}.part');
-      await temp.writeAsBytes(bytes, flush: true);
-      await temp.rename(file.path);
+      await writeFile(server.file(name), bytes);
       await server.load(name);
     }
     await cancelSelection();
@@ -99,11 +96,11 @@ extension PMTilesPage on DemoState {
                     ? () => run(() async {
                         server!.saved.remove(archiveName);
                         if (!widget.local)
-                          await server.file(archiveName).delete();
+                          await deleteFile(server.file(archiveName));
                         if (!widget.local &&
                             !alternate &&
-                            await server.fonts.exists())
-                          await server.fonts.delete(recursive: true);
+                            await directoryExists(server.fonts))
+                          await deleteDirectory(server.fonts);
                         await pmtiles(move: false);
                       })
                     : null,

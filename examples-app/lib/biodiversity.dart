@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'data.dart';
+import 'platform/platform.dart';
 
 const taxa = {'Aves': 'Birds', 'Insecta': 'Insects', 'Mammalia': 'Mammals'};
 
@@ -74,22 +74,15 @@ class Biodiversity {
   Future<Json> query(Json body) async {
     final key = jsonEncode(body);
     if (cache.containsKey(key)) return cache[key]!;
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final req = await client.postUrl(Uri.parse('$cloudEndpoint/v1/query'));
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(key));
-      final res = await req.close().timeout(const Duration(seconds: 60));
-      final data = jsonDecode(await utf8.decoder.bind(res).join()) as Json;
-      if (res.statusCode ~/ 100 != 2)
-        throw HttpException(
-          data['error']?['message'] ?? 'HTTP ${res.statusCode}',
-        );
-      return cache[key] = data;
-    } finally {
-      client.close(force: true);
-    }
+    final res = await fetchBytes(
+      '$cloudEndpoint/v1/query',
+      body: utf8.encode(key),
+      timeout: const Duration(seconds: 60),
+    );
+    final data = jsonDecode(utf8.decode(res.body)) as Json;
+    if (res.status ~/ 100 != 2)
+      throw FetchException(data['error']?['message'] ?? 'HTTP ${res.status}');
+    return cache[key] = data;
   }
 
   Future<Json> load(List<double> bounds, double zoom) async {

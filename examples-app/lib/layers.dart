@@ -289,18 +289,11 @@ extension Layers on DemoState {
     String url = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
     if (id == 'raster-layer' && !alternate) url = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2024-01-01/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg';
     if (id == 'raster-header') {
-      final listener = probe = await HttpServer.bind(
-        InternetAddress.loopbackIPv4,
-        0,
-      );
-      url = 'http://127.0.0.1:${listener.port}/{z}/{x}/{y}.png';
-      listener.listen((r) async {
-        final value = r.headers.value('X-Map-Test');
+      late final HeaderEcho listener;
+      listener = probe = await HeaderEcho.start(transparentTilePng, (value) {
         if (mounted && listener == probe) message('X-Map-Test = $value');
-        r.response.headers.contentType = ContentType('image', 'png');
-        r.response.add(transparentTilePng);
-        await r.response.close();
       });
+      url = listener.template;
     }
     await c.mountRasterLayer(
       RasterLayerState(
@@ -322,7 +315,7 @@ extension Layers on DemoState {
   Future<void> pmtiles({bool move = true}) async {
     final server = archives ??= await ArchiveServer.start();
     if (!mounted) {
-      await server.http.close(force: true);
+      await server.http.close();
       return;
     }
     final name = alternate ? 'whitney' : 'florence';

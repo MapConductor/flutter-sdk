@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import '../internal_map_conductor_api.dart';
 import 'local_tile_server_transport_stub.dart'
-    if (dart.library.io) 'local_tile_server_transport_io.dart' as transport;
+    if (dart.library.io) 'local_tile_server_transport_io.dart'
+    if (dart.library.js_interop) 'local_tile_server_transport_web.dart'
+    as transport;
 import 'tile_provider_interface.dart';
 import 'tile_request.dart';
 import 'transparent_tile_png.dart';
@@ -27,7 +30,14 @@ int? _parseInt32(String value) {
       : number;
 }
 
-typedef _Response = ({
+typedef _Response = LocalTileResponse;
+
+/// What the server answers for one URL: the HTTP status, body and headers it
+/// would send over loopback HTTP. 200 carries a body (a transparent tile for
+/// an empty spot), 404 is a URL no route knows, 503 is a render that failed or
+/// was cancelled, which the map must retry rather than cache.
+@InternalMapConductorApi()
+typedef LocalTileResponse = ({
   int status,
   Uint8List? bytes,
   String? contentType,
@@ -72,6 +82,26 @@ class LocalTileServer {
   }
 
   String get baseUrl => _transport.baseUrl;
+
+  /// The URL scheme of [baseUrl] when requests are answered in-process rather
+  /// than over loopback HTTP (Flutter web: `mc-local-tile`), else null. A map
+  /// library on that platform routes the scheme to [resolveInProcess].
+  @InternalMapConductorApi()
+  static String? get inProcessScheme => transport.inProcessScheme;
+
+  /// Answers a URL handed out by any running server of this isolate without
+  /// HTTP, with the same routing and outcomes as the loopback server. Null
+  /// when no running server owns [url] or the platform serves over HTTP.
+  /// [isCancelled] plays the part of a dropped connection.
+  @InternalMapConductorApi()
+  static Future<LocalTileResponse?> resolveInProcess(String url,
+      {bool Function() isCancelled = _notCancelled}) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != inProcessScheme) {
+      return Future.value(null);
+    }
+    return transport.resolveInProcess(uri, isCancelled);
+  }
   bool isRunning() => _transport.isRunning;
   void setForceNoStoreCache(bool value) => _forceNoStoreCache = value;
 

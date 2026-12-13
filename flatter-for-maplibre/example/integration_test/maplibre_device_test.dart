@@ -1,17 +1,19 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'probe.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('native overlays, taps and loopback tiles survive a style reload', (
+  testWidgets('native overlays, taps and local tiles survive a style reload', (
     tester,
   ) async {
     const center = GeoPoint.fromLatLong(35.681236, 139.767125);
@@ -71,9 +73,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(
-      await native.queryRenderedFeatures(iconPixel, [
-        'markers-layer',
-      ], null),
+      await native.queryRenderedFeatures(iconPixel, ['markers-layer'], null),
       isNotEmpty,
     );
     final tapped = await controller.holder.fromScreenOffset(
@@ -145,67 +145,65 @@ void main() {
           .replaceAll('{x}', '0')
           .replaceAll('{y}', '0'),
     );
-    final client = HttpClient();
-    addTearDown(client.close);
-    final response = await (await client.getUrl(tile)).close();
-    expect(response.statusCode, 200);
-    final bytes = await response.expand((chunk) => chunk).toList();
+    final response = await fetchLocalTile(tile.toString());
+    expect(response.status, 200);
+    final bytes = response.bytes;
     expect(bytes.take(4), [137, 80, 78, 71]);
-    expect(
-      await native.getLayerIds(),
-      contains('raster-layer-marker-tiles'),
-    );
+    expect(await native.getLayerIds(), contains('raster-layer-marker-tiles'));
 
-    final requests = <String, Completer<HttpHeaders>>{};
-    Future<HttpServer> listen() async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      server.listen((request) async {
-        final received = requests[request.uri.pathSegments.first];
-        if (received != null && !received.isCompleted) {
-          received.complete(request.headers);
-        }
-        request.response.headers.contentType = ContentType('image', 'png');
-        request.response.add(transparentTilePng);
-        await request.response.close();
-      });
-      return server;
+    Future<HeaderProbe> listen() async {
+      final probe = await HeaderProbe.start();
+      addTearDown(probe.close);
+      return probe;
     }
 
-    Future<HttpHeaders> fetch(
-      HttpServer server,
+    Future<Map<String, String?>> fetch(
+      HeaderProbe server,
       String id,
       String path,
       String? token,
     ) async {
-      final received = requests[path] = Completer<HttpHeaders>();
+      final received = server.expect(path);
       await controller.mountRasterLayer(
         RasterLayerState(
           id: id,
           userAgent: token == null ? '' : 'MapConductor-$token',
           extraHeaders: token == null ? null : {'X-Map-Test': token},
           source: RasterLayerSource.UrlTemplate(
-            template: 'http://127.0.0.1:${server.port}/$path/{z}/{x}/{y}.png',
+            template: server.template(path),
             tileSize: 256,
           ),
         ),
       );
-      return received.future.timeout(const Duration(seconds: 15));
+      if (kIsWeb && token == null) {
+        // Without headers maplibre-gl-js loads the tile itself (an <img>, not
+        // fetch), which the web probe cannot see. What decides that is the
+        // rule set the `mc-headers+` rewrite reads: it must be empty here.
+        final rule = RasterHeaderRuleSet.shared.headersFor(
+          server.template(path).split('{').first,
+        );
+        return {
+          'user-agent': null,
+          'x-map-test': rule?.extraHeaders['X-Map-Test'],
+        };
+      }
+      return received.timeout(const Duration(seconds: 15));
     }
 
     final first = await listen();
     final second = await listen();
     final initial = await fetch(first, 'first', 'initial', 'one');
-    expect(initial.value('user-agent'), 'MapConductor-one');
-    expect(initial.value('x-map-test'), 'one');
+    // A browser never lets a page set User-Agent (reported, as react-sdk).
+    if (!kIsWeb) expect(initial['user-agent'], 'MapConductor-one');
+    expect(initial['x-map-test'], 'one');
     final other = await fetch(second, 'second', 'other', 'two');
-    expect(other.value('x-map-test'), 'two');
+    expect(other['x-map-test'], 'two');
     final updated = await fetch(first, 'first', 'updated', 'three');
-    expect(updated.value('x-map-test'), 'three');
+    expect(updated['x-map-test'], 'three');
     await controller.unmountRasterLayer('first');
     final cleared = await fetch(first, 'plain', 'cleared', null);
-    expect(cleared.value('x-map-test'), isNull);
-    expect(cleared.value('user-agent'), isNot('MapConductor-three'));
+    expect(cleared['x-map-test'], isNull);
+    expect(cleared['user-agent'], isNot('MapConductor-three'));
     await controller.unmountRasterLayer('plain');
     await controller.unmountRasterLayer('second');
 

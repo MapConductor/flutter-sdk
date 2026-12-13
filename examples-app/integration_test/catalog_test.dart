@@ -14,16 +14,27 @@ import 'package:flatter_marker_clustering/flatter_marker_clustering.dart'
     show MarkerCluster;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:mapconductor_examples/catalog.dart';
 import 'package:mapconductor_examples/main.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const live = bool.fromEnvironment('LIVE');
   const selection = String.fromEnvironment('ONLY');
   testWidgets('MapLibre catalog', (tester) async {
     final failures = <String>[];
+    // Per-page outcome, also handed to the host (`flutter drive` writes it to
+    // build/integration_response_data.json): on the web debugPrint stays in
+    // the browser console.
+    final results = <String, String>{};
+    binding.reportData = {'pages': results};
+    void record(String id, String line) {
+      results[id] = line;
+      debugPrint(line);
+    }
+
     for (final id in catalog.keys) {
       if (selection.isNotEmpty && !selection.split(',').contains(id)) continue;
       debugPrint('BEGIN $id');
@@ -31,12 +42,13 @@ void main() {
       try {
         if (id == 'map-basic') {
           await testStores(tester, live);
-          debugPrint(
+          record(
+            id,
             'PASS map-basic Hawaii · 25 stores · selection and dismissal',
           );
         } else if (id == 'marker-postoffice-cluster') {
           final summary = await testPostOfficeCluster(tester, live);
-          debugPrint('PASS marker-postoffice-cluster $summary');
+          record(id, 'PASS marker-postoffice-cluster $summary');
         } else {
           await tester.pumpWidget(
             MaterialApp(
@@ -61,7 +73,7 @@ void main() {
             if (!valid) throw StateError(why);
           }
 
-          final ids = await s.map.getLayerIds();
+          final ids = await layerIds(tester, s.map);
           Future<void> tapPoint(GeoPoint point) async {
             final pt = await s.c.holder.toScreenOffsetAsync(point);
             await s.c.tap(math.Point(pt.dx, pt.dy), mapLibreLatLng(point));
@@ -447,11 +459,15 @@ void main() {
           await tester.pump(const Duration(milliseconds: 350));
           if (id == 'raster-header')
             await until(() => s.status.contains('maplibre-1'));
-          if (id == 'pmtiles')
-            check(
-              (await s.map.getLayerIds()).contains('imagery'),
-              'missing imagery',
-            );
+          if (id == 'pmtiles') {
+            var imagery = false;
+            for (int i = 0; i < 100 && !imagery; i++) {
+              imagery = (await layerIds(tester, s.map)).contains('imagery');
+              if (!imagery)
+                await tester.pump(const Duration(milliseconds: 100));
+            }
+            check(imagery, 'missing imagery');
+          }
           if (id == 'pmtiles')
             await until(() => (s.archives?.hits['whitney'] ?? 0) > 0);
           if (id == 'antenna-horizons')
@@ -474,10 +490,13 @@ void main() {
           if (id == 'ui-settings')
             check(!s.state.uiSettings.scrollGesture, 'gesture');
           if (s.error != null) throw StateError(s.error!);
-          debugPrint('PASS $id ${s.status}');
+          record(id, 'PASS $id ${s.status}');
         }
       } catch (e, st) {
-        failures.add('$id $e');
+        failures.add(
+          '$id $e\n${st.toString().split('\n').take(6).join('\n')}',
+        );
+        results[id] = 'FAIL $id $e';
         debugPrint('FAIL $id $e\n$st');
       }
       await tester.pumpWidget(const SizedBox.shrink());
@@ -485,6 +504,20 @@ void main() {
     }
     expect(failures, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 15)));
+}
+
+/// The style's layer ids. Pages that swap the style (pmtiles, offline-map)
+/// may be mid-reload here: maplibre_gl's web implementation then refuses with
+/// STYLE_NOT_READY where Android answers at once, so wait for the new style.
+Future<List> layerIds(WidgetTester tester, dynamic map) async {
+  for (int i = 0; ; i++) {
+    try {
+      return await map.getLayerIds() as List;
+    } on PlatformException catch (e) {
+      if (e.code != 'STYLE_NOT_READY' || i >= 100) rethrow;
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
 }
 
 Future<void> testStores(WidgetTester tester, bool live) async {

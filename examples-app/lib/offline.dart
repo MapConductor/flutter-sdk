@@ -1,11 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart';
 
-/// Shortbread resources served from a loopback-only endpoint.
+import 'platform/platform.dart';
+
+/// Shortbread resources served from a local endpoint (loopback HTTP on
+/// Android/iOS, an in-process `LocalTileServer` route on the web).
 class AreaPackage {
   static const template =
       'https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt';
@@ -13,21 +15,16 @@ class AreaPackage {
   final _tiles = <String, Uint8List>{};
   final bool fixture;
   AreaPackage({this.fixture = false});
-  File get file =>
-      File('${Directory.systemTemp.path}/mapconductor-shortbread-v1.json');
+  static const file = 'mapconductor-shortbread-v1.json';
   int hits = 0;
   int get length => _tiles.keys.where((k) => k.startsWith('tiles/')).length;
   int get glyphs => _tiles.keys.where((k) => k.startsWith('glyphs/')).length;
   int get sprites => _tiles.keys.where((k) => k.startsWith('sprite')).length;
   int get kb => _tiles.values.fold<int>(0, (sum, v) => sum + v.length) ~/ 1024;
   final _observed = <String, Uint8List>{};
-  HttpServer? server;
+  LocalEndpoint? server;
   bool airplane = false;
   int fetched = 0, misses = 0;
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15)
-    ..userAgent =
-        'MapConductorExamples/1.0 (https://github.com/MapConductor/android-sdk)';
   Future<Uint8List> fetch(String path) async {
     if (fixture) return Uint8List(0);
     final url = path.startsWith('tiles/')
@@ -35,62 +32,50 @@ class AreaPackage {
         : path.startsWith('sprite')
         ? 'https://tiles.versatiles.org/assets/sprites/base${path.substring(6)}'
         : 'https://tiles.versatiles.org/assets/$path';
-    final request = await client.getUrl(Uri.parse(url));
-    final response = await request.close().timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200 && response.statusCode != 204) {
-      await response.drain();
-      throw HttpException('$path: HTTP ${response.statusCode}');
+    final response = await fetchBytes(url);
+    if (response.status != 200 && response.status != 204) {
+      throw FetchException('$path: HTTP ${response.status}');
     }
-    final out = BytesBuilder();
-    await response.timeout(const Duration(seconds: 20)).forEach(out.add);
     fetched++;
-    return out.takeBytes();
+    return response.body;
   }
 
   Future<String> serve() async {
-    final current = server = await HttpServer.bind(
-      InternetAddress.loopbackIPv4,
-      0,
-    );
-    current.listen((req) async {
+    final current = server = await LocalEndpoint.start((segments) async {
       try {
-        final path = req.uri.pathSegments.skip(1).join('/');
+        final path = segments.skip(1).join('/');
         if (!RegExp(
           r'^(tiles/\d+/\d+/\d+\.mvt|glyphs/[a-zA-Z0-9_, -]+/\d+-\d+\.pbf|sprite(@2x)?\.(json|png))$',
         ).hasMatch(path)) {
-          req.response.statusCode = 404;
-          return;
+          return const EndpointReply(404);
         }
         final bytes = _tiles[path];
         if (bytes != null) {
           if (path.startsWith('tiles/')) hits++;
-          req.response.add(bytes);
+          return EndpointReply(200, bytes);
         } else if (airplane) {
           misses++;
-          req.response.statusCode = 204;
+          return const EndpointReply(204);
         } else {
           final data = await fetch(path);
           if (!path.startsWith('tiles/')) _observed[path] = data;
-          req.response.add(data);
+          return EndpointReply(200, data);
         }
       } catch (_) {
-        req.response.statusCode = 502;
-      } finally {
-        await req.response.close();
+        return const EndpointReply(502);
       }
     });
-    return 'http://127.0.0.1:${current.port}';
+    return current.baseUrl;
   }
 
   void dispose() {
-    server?.close(force: true);
-    client.close(force: true);
+    server?.close();
   }
 
   Future<void> clear() async {
     _tiles.clear();
     hits = 0;
-    if (!fixture && await file.exists()) await file.delete();
+    if (!fixture) await deleteFile(file);
   }
 
   Uint8List? tile(String xyz) => _tiles['tiles/$xyz.mvt'];
@@ -128,8 +113,9 @@ class AreaPackage {
   }
 
   Future<void> load() async {
-    if (fixture || !await file.exists()) return;
-    final data = jsonDecode(await file.readAsString()) as Map;
+    final saved = fixture ? null : await readFile(file);
+    if (saved == null) return;
+    final data = jsonDecode(utf8.decode(saved)) as Map;
     for (final e in data.entries) {
       _tiles[e.key] = base64Decode(e.value);
     }
@@ -165,12 +151,12 @@ class AreaPackage {
         }
       }
       next.addAll(_observed);
-      final tmp = File('${file.path}.part');
-      await tmp.writeAsString(
-        jsonEncode(next.map((k, v) => MapEntry(k, base64Encode(v)))),
-        flush: true,
+      await writeFile(
+        file,
+        utf8.encode(
+          jsonEncode(next.map((k, v) => MapEntry(k, base64Encode(v)))),
+        ),
       );
-      await tmp.rename(file.path);
     }
     _tiles
       ..clear()

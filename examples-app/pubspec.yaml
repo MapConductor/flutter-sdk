@@ -14,10 +14,13 @@ dependencies:
     path: ../flatter-marker-clustering
   xml: ^6.6.1
   archive: ^4.7.1
+  web: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
   integration_test:
+    sdk: flutter
+  flutter_driver:
     sdk: flutter
 flutter:
   uses-material-design: true
