@@ -3,8 +3,8 @@ import 'marker_entity.dart';
 import 'marker_manager.dart';
 import 'marker_overlay_renderer_interface.dart';
 
-class MarkerIngestionResult {
-  const MarkerIngestionResult(
+class MarkerIngestionEngineResult {
+  const MarkerIngestionEngineResult(
       {required this.tiledDataChanged, required this.hasTiledMarkers});
 
   final bool tiledDataChanged;
@@ -14,7 +14,7 @@ class MarkerIngestionResult {
 /// Reconciles marker state, native handles and tile membership. The caller
 /// serializes ingestion with camera, update and clear operations.
 abstract final class MarkerIngestionEngine {
-  static Future<MarkerIngestionResult> ingest<ActualMarker>({
+  static Future<MarkerIngestionEngineResult> ingest<ActualMarker>({
     required List<MarkerState> data,
     required MarkerManager<ActualMarker> markerManager,
     required MarkerOverlayRendererInterface<ActualMarker> renderer,
@@ -33,7 +33,7 @@ abstract final class MarkerIngestionEngine {
           shouldTile: shouldTile);
 
   // Partial updates and disposal cancellation are controller implementation details.
-  static Future<MarkerIngestionResult> ingestWithOptions<ActualMarker>({
+  static Future<MarkerIngestionEngineResult> ingestWithOptions<ActualMarker>({
     required List<MarkerState> data,
     required MarkerManager<ActualMarker> markerManager,
     required MarkerOverlayRendererInterface<ActualMarker> renderer,
@@ -49,14 +49,14 @@ abstract final class MarkerIngestionEngine {
     final missing = <String>[];
     final tiled = <MarkerEntityInterface<ActualMarker>>[];
     final unchanged = <MarkerEntityInterface<ActualMarker>>[];
-    final added = <MarkerAddParams>[];
-    final changed = <MarkerChangeParams<ActualMarker>>[];
+    final added = <MarkerOverlayRendererInterfaceAddParamsInterface>[];
+    final changed = <MarkerOverlayRendererInterfaceChangeParamsInterface<ActualMarker>>[];
     var tiledDataChanged = false;
 
     bool cancelled() => isCancelled?.call() ?? false;
     BitmapIcon iconOf(MarkerState state) =>
         state.icon?.toBitmapIcon() ?? defaultMarkerIcon;
-    MarkerIngestionResult result() => MarkerIngestionResult(
+    MarkerIngestionEngineResult result() => MarkerIngestionEngineResult(
         tiledDataChanged: tiledDataChanged,
         hasTiledMarkers: tiledMarkerIds.isNotEmpty);
 
@@ -81,11 +81,11 @@ abstract final class MarkerIngestionEngine {
           tiled.add(current);
         }
       } else if (previous == null || previous.marker == null) {
-        added.add(MarkerAddParams(state: state, bitmapIcon: iconOf(state)));
+        added.add(MarkerOverlayRendererInterfaceAddParamsInterface(state: state, bitmapIcon: iconOf(state)));
       } else if (sameDrawing && !wasTiled) {
         if (!identical(previous.state, state)) unchanged.add(current);
       } else {
-        changed.add(MarkerChangeParams(
+        changed.add(MarkerOverlayRendererInterfaceChangeParamsInterface(
             current: current, prev: previous, bitmapIcon: iconOf(state)));
       }
     }
@@ -147,7 +147,7 @@ abstract final class MarkerIngestionEngine {
       final handles = await renderer.onChange(changed);
       _checkCount(changed.length, handles.length);
       final applied = <(
-        MarkerChangeParams<ActualMarker>,
+        MarkerOverlayRendererInterfaceChangeParamsInterface<ActualMarker>,
         MarkerEntityInterface<ActualMarker>
       )>[];
       for (var i = 0; i < handles.length; i++) {

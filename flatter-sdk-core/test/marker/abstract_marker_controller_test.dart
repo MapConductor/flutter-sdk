@@ -57,20 +57,20 @@ class _Renderer extends MarkerOverlayRendererInterface<String> {
   final List<String> events;
 
   @override
-  List<String?> onAdd(List<MarkerAddParams> data) {
+  List<String?> onAdd(List<MarkerOverlayRendererInterfaceAddParamsInterface> data) {
     return [
       for (final item in data) _add(item),
     ];
   }
 
-  String _add(MarkerAddParams item) {
+  String _add(MarkerOverlayRendererInterfaceAddParamsInterface item) {
     expect(item.bitmapIcon.anchor, const Offset(0.5, 1));
     events.add('native:${item.state.id}');
     return item.state.id;
   }
 
   @override
-  List<String?> onChange(List<MarkerChangeParams<String>> data) {
+  List<String?> onChange(List<MarkerOverlayRendererInterfaceChangeParamsInterface<String>> data) {
     events.addAll(data.map((item) => 'change:${item.current.state.id}'));
     return [for (final item in data) item.current.marker];
   }
@@ -121,7 +121,7 @@ class _RetryRenderer extends _Renderer {
   bool admit = true;
 
   @override
-  List<String?> onAdd(List<MarkerAddParams> data) =>
+  List<String?> onAdd(List<MarkerOverlayRendererInterfaceAddParamsInterface> data) =>
       admit ? super.onAdd(data) : List.filled(data.length, null);
 }
 
@@ -130,8 +130,9 @@ class _PendingIcon extends _Icon implements RasterizedMarkerIcon {
   @override
   Future<MarkerIconInterface> get ready => gate.future;
   @override
-  void whenImageLoaded(void Function() listener) {
+  bool whenImageLoaded(void Function() listener) {
     ready.then((_) => listener());
+    return true;
   }
 
   @override
@@ -145,7 +146,10 @@ class _LoadingIcon extends _Icon implements ImageLoadingMarkerIcon {
   late void Function() _listener;
 
   @override
-  void whenImageLoaded(void Function() listener) => _listener = listener;
+  bool whenImageLoaded(void Function() listener) {
+    _listener = listener;
+    return true;
+  }
 
   void load() => _listener();
 }
@@ -287,7 +291,7 @@ void main() {
     view.registerOverlayController(controller);
     await view.compositionMarkers([MarkerState(id: 'stale', position: point)]);
     await view.clearOverlays();
-    await view.notifyCameraPositionChanged(_camera(0));
+    await view.notifyMapCameraPosition(_camera(0));
     expect(events.where((event) => event.startsWith('native:')), isEmpty);
 
     final east =
@@ -302,7 +306,7 @@ void main() {
     expect(view.dispatchGeoMarkerClick(point), isTrue);
     expect(events.last, 'click:west');
     events.clear();
-    await view.notifyCameraPositionChanged(_camera(5));
+    await view.notifyMapCameraPosition(_camera(5));
     expect(events, ['remove:west', 'native:east', 'post']);
     expect(controller.getEntity(west.id)?.marker, isNull);
 

@@ -20,9 +20,10 @@ class MarkerTileSet implements ShapeTilingSupport<MarkerState> {
     required MarkerIconInterface defaultIcon,
     this.options = MarkerTilingOptions.Default,
     this.onTemplateChanged,
-    this.onRasterLayerUpdate,
+    MarkerTileRasterLayerCallback? rasterLayerCallback,
     int tileSize = 256,
-  }) : routeId = 'markers-${++_nextRouteId}' {
+  })  : routeId = 'markers-${++_nextRouteId}',
+        _rasterLayerCallback = rasterLayerCallback {
     renderer = MarkerTileRenderer(
       markerManager: _manager,
       defaultIcon: defaultIcon,
@@ -36,7 +37,11 @@ class MarkerTileSet implements ShapeTilingSupport<MarkerState> {
   final LocalTileServer server;
   final MarkerTilingOptions options;
   final FutureOr<void> Function(String? template)? onTemplateChanged;
-  final MarkerTileRasterLayerCallback? onRasterLayerUpdate;
+  MarkerTileRasterLayerCallback? _rasterLayerCallback;
+
+  void setRasterLayerCallback(MarkerTileRasterLayerCallback? callback) {
+    _rasterLayerCallback = callback;
+  }
   final _manager = MarkerManager<Object>();
   late final MarkerTileRenderer<Object> renderer;
   Timer? _timer;
@@ -94,7 +99,7 @@ class MarkerTileSet implements ShapeTilingSupport<MarkerState> {
         final next = template;
         if (next == _publishedTemplate) return;
         await onTemplateChanged?.call(next);
-        await onRasterLayerUpdate?.call(next == null
+        await _rasterLayerCallback?.onRasterLayerUpdate(next == null
             ? null
             : RasterLayerState(
                 id: 'marker-tiles',

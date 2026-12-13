@@ -35,7 +35,7 @@ class OverlayStateFlow<T extends ComponentState> {
 
 /// Batches membership changes separately from writes to a published state.
 class OverlayCollector<T extends ComponentState>
-    implements OverlayCollectorInterface<T>, StateMutationListener {
+    implements OverlayCollectorInterface<T> {
   OverlayCollector({required this.updateDebounce});
 
   final Duration updateDebounce;
@@ -52,46 +52,91 @@ class OverlayCollector<T extends ComponentState>
   int _handlerGeneration = 0;
   bool _disposed = false;
 
+  /// The membership [_listenToWrittenStates] last listened to.
+  Map<String, T> _published = const {};
+
+  /// What this collector listens through, replaced at every
+  /// [_listenToWrittenStates] pass. A state's listener says whether it
+  /// reports here (a [_PassToken] of this collector) and whether this pass
+  /// has seen it (the current one).
+  late _PassToken _token = _PassToken(this);
+
   Iterable<T> _states(Map<String, T> states) =>
       states is OverlayStateList<T> ? states.states() : states.values;
 
-  void _listenToWrittenStates(Map<String, T> next) {
+  _PassToken? _tokenOf(T state) {
+    final listener = state.mutations.currentListener;
+    return listener is _PassToken && identical(listener.collector, this)
+        ? listener
+        : null;
+  }
+
+  void _stop(T state) {
+    final token = _tokenOf(state);
+    if (token != null) state.mutations.stopListening(token);
+  }
+
+  void _listen(T state) {
+    state.mutations.listenTo(_token, state);
+  }
+
+  void _listenToWrittenStates(Map<String, T> states) {
     _checkOpen();
-    // Keep the list fast path and avoid index construction during a bulk pass.
-    final previous = _states(flow.value);
-    for (final state in previous) {
-      if (!identical(_pendingMembership[state.id], state)) {
-        state.mutations.stopListening(this);
+    final previous = _published;
+    _published = states;
+    final pass = _PassToken(this);
+    _token = pass;
+    final anyPending = _pendingMembership.isNotEmpty;
+    for (final state in _states(states)) {
+      final id = state.id;
+      if (anyPending) {
+        // A removal waiting for publication wins over this membership.
+        if (_pendingMembership.containsKey(id) &&
+            _pendingMembership[id] == null) {
+          continue;
+        }
+        final pending = _pendingMembership.remove(id);
+        if (pending != null && !identical(pending, state)) _stop(pending);
       }
+      // Already reporting here: whatever held its id before was stopped
+      // when it started. Most of a bulk list is, from the last pass.
+      if (_tokenOf(state) == null) {
+        final old = previous[id];
+        if (old != null && !identical(old, state)) _stop(old);
+      }
+      state.mutations.listenTo(pass, state);
     }
-    for (final state in _states(next)) {
-      if (_pendingMembership.containsKey(state.id) &&
-          _pendingMembership[state.id] == null) {
-        continue;
+    // What the last pass listened to and this one did not see has left.
+    // Only stop what this path started: a state added through [add] may not
+    // have reached [flow] yet (membership is debounced).
+    final stillPending = _pendingMembership.isNotEmpty;
+    for (final state in _states(previous)) {
+      final heard = _tokenOf(state);
+      if (heard != null &&
+          !identical(heard, pass) &&
+          (!stillPending || !identical(_pendingMembership[state.id], state))) {
+        state.mutations.stopListening(heard);
       }
-      final pending = _pendingMembership.remove(state.id);
-      if (pending != null && !identical(pending, state)) {
-        pending.mutations.stopListening(this);
-      }
-      state.mutations.listenTo(this, state);
     }
   }
 
   @override
   Future<void> add(T state) async {
     _checkOpen();
-    final previous = _pendingMembership[state.id] ?? flow.value[state.id];
-    if (!identical(previous, state)) previous?.mutations.stopListening(this);
+    final previous = _pendingMembership[state.id] ?? _published[state.id];
     _pendingMembership[state.id] = state;
-    state.mutations.listenTo(this, state);
+    if (previous != null && !identical(previous, state)) _stop(previous);
+    _listen(state);
     _scheduleMembership();
   }
 
   @override
   void remove(String id) {
     _checkOpen();
-    _pendingMembership[id]?.mutations.stopListening(this);
-    flow.value[id]?.mutations.stopListening(this);
+    final pending = _pendingMembership[id];
+    if (pending != null) _stop(pending);
+    final published = _published[id];
+    if (published != null) _stop(published);
     _pendingMembership[id] = null;
     _scheduleMembership();
   }
@@ -117,17 +162,33 @@ class OverlayCollector<T extends ComponentState>
   void replaceAll(List<T> states) {
     _checkOpen();
     _membershipTimer?.cancel();
-    for (final state in _pendingMembership.values) {
-      state?.mutations.stopListening(this);
+    final next = <String, T>{for (final state in states) state.id: state};
+    for (final map in [_published, flow.value, _pendingMembership]) {
+      for (final entry in map.entries) {
+        final state = entry.value;
+        if (state != null && !identical(next[entry.key], state)) _stop(state);
+      }
     }
     _pendingMembership.clear();
-    flow.value = {for (final state in states) state.id: state};
+    flow.value = next;
   }
 
-  @override
-  void onMutated(ComponentState state) {
+  /// A write to a state this collector listens to. Delivered only while the
+  /// state is still a member (published, or added and waiting to be): a
+  /// state left listening by a membership change this collector never saw
+  /// is dropped here.
+  void _onMutated(ComponentState state, _PassToken via) {
     if (_handler == null) return;
-    _mutated[state.id] = state as T;
+    final id = state.id;
+    // Heard through the latest pass's token: the latest published membership
+    // has it. Otherwise look it up (pending adds, a newer flow value).
+    if (!identical(via, _token) &&
+        !identical(_pendingMembership[id], state) &&
+        !identical(flow.value[id], state) &&
+        !identical(_published[id], state)) {
+      return;
+    }
+    _mutated[id] = state as T;
     _scheduleUpdates();
   }
 
@@ -147,7 +208,7 @@ class OverlayCollector<T extends ComponentState>
     try {
       for (final state in batch) {
         if (generation != _handlerGeneration) break;
-        if (identical(state.mutations.currentListener, this)) {
+        if (_tokenOf(state) != null) {
           await handler(state);
         }
       }
@@ -176,13 +237,23 @@ class OverlayCollector<T extends ComponentState>
     setUpdateHandler(null);
     _membershipTimer?.cancel();
     for (final state in [
+      ..._states(_published),
       ..._states(flow.value),
       ..._pendingMembership.values.whereType<T>()
     ]) {
-      state.mutations.stopListening(this);
+      _stop(state);
     }
     _pendingMembership.clear();
     _disposed = true;
     return flow._state.close();
   }
+}
+
+class _PassToken implements StateMutationListener {
+  _PassToken(this.collector);
+
+  final OverlayCollector<ComponentState> collector;
+
+  @override
+  void onMutated(ComponentState state) => collector._onMutated(state, this);
 }

@@ -386,7 +386,7 @@ class DemoState extends State<Demo> {
     alternate = !alternate;
     variant++;
     if (id == 'antenna-horizons') {
-      await c.cameraMove(
+      await c.handleMoveCamera(
         alternate
             ? MapCameraPosition(
                 position: const GeoPoint.fromLatLong(64, -150),

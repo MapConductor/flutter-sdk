@@ -6,7 +6,7 @@ void main() {
   setUp(() {
     logs = [];
     final original = MapDiagnostics.sink;
-    MapDiagnostics.sink = logs.add;
+    MapDiagnostics.sink = MapDiagnosticsSink(logs.add);
     MapDiagnostics.resetWarnings();
     addTearDown(() {
       MapDiagnostics.sink = original;

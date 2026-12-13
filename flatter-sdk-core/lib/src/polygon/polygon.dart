@@ -138,9 +138,9 @@ class PolygonState implements ComponentState {
   }
 
   PolygonState copy({
-    String? id,
     List<GeoPointInterface>? points,
     List<List<GeoPointInterface>>? holes,
+    String? id,
     Color? strokeColor,
     double? strokeWidth,
     Color? fillColor,

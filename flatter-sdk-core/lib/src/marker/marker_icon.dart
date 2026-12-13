@@ -14,7 +14,9 @@ abstract interface class MarkerIconInterface {
 
 /// Implemented by icons whose initial image may arrive asynchronously.
 abstract interface class ImageLoadingMarkerIcon implements MarkerIconInterface {
-  void whenImageLoaded(void Function() listener);
+  /// Calls [listener] once when the image arrives (failure included).
+  /// Returns false without calling it when there is nothing to wait for.
+  bool whenImageLoaded(void Function() listener);
 }
 
 /// Local rasterization finishes before remote image loading, if any.

@@ -51,12 +51,13 @@ abstract final class MarkerDrawOrder {
         (value / _tiebreakSpan * (INT_STRIDE - 1)).truncate();
   }
 
-  static double _tiebreak(
-      GeoPointInterface position, double heading, double origin) {
-    var dx = (position.longitude + 180) / 360 - (origin + 180) / 360;
+  static double _tiebreak(GeoPointInterface position, double headingDegrees,
+      double originLongitude) {
+    var dx =
+        (position.longitude + 180) / 360 - (originLongitude + 180) / 360;
     dx -= (dx + 0.5).floorToDouble();
     final dy = mercatorY(position.latitude) - 0.5;
-    final angle = heading * math.pi / 180;
+    final angle = headingDegrees * math.pi / 180;
     final down = -dx * math.sin(angle) + dy * math.cos(angle);
     final right = dx * math.cos(angle) + dy * math.sin(angle);
     final down01 = (0.5 + down / math.sqrt2).clamp(0.0, 1.0);

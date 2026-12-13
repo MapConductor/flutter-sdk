@@ -178,12 +178,12 @@ final class CircleTileRing extends CircleTileShape {
   final bool outlined;
 }
 
-CircleTileShape simplifyCircle(TileCircle circle, double scale) {
-  final cx = circle.x * scale;
-  final cy = circle.y * scale;
-  final rx = circle.halfWidth * scale;
-  final north = (circle.y - circle.northY) * scale;
-  final south = (circle.southY - circle.y) * scale;
+CircleTileShape simplifyCircle(TileCircle c, double scale) {
+  final cx = c.x * scale;
+  final cy = c.y * scale;
+  final rx = c.halfWidth * scale;
+  final north = (c.y - c.northY) * scale;
+  final south = (c.southY - c.y) * scale;
   final maximum = math.max(rx, math.max(north, south));
   if (maximum < _dotRadius)
     return CircleTileDot(cx.floorToDouble(), cy.floorToDouble());
@@ -191,7 +191,7 @@ CircleTileShape simplifyCircle(TileCircle circle, double scale) {
   if (math.max((north - rx).abs(), (south - rx).abs()) <= _arcTolerance) {
     return CircleTileArc(cx, cy, rx, outlined: outlined);
   }
-  final simplified = simplifyRing(circle.mercatorRing, scale);
+  final simplified = simplifyRing(c.mercatorRing, scale);
   return simplified == null
       ? CircleTileArc(cx, cy, rx, outlined: outlined)
       : CircleTileRing(simplified, outlined: outlined);
@@ -215,9 +215,9 @@ class CircleTilePainter extends ShapeTilePainter<TileCircle, CircleTileShape> {
       simplifyCircle(item, scale);
 
   @override
-  int? subpixelSlot(TileCircle item, double scale, double originX,
+  int subpixelSlot(TileCircle item, double scale, double originX,
       double originY, int tileSize) {
-    if (item.maximumRadius * scale >= 0.5) return null;
+    if (item.maximumRadius * scale >= 0.5) return -2;
     final x = (item.x * scale).floor() - originX;
     final y = (item.y * scale).floor() - originY;
     return x >= 0 && x < tileSize && y >= 0 && y < tileSize
@@ -233,13 +233,12 @@ class CircleTilePainter extends ShapeTilePainter<TileCircle, CircleTileShape> {
     switch (shape) {
       case CircleTileDot(:final x, :final y):
         scene.addCircle((x - originX) * r, (y - originY) * r, r, r,
-            item.fillVisible ? item.fill : item.stroke, 0,
-            kind: 1);
+            item.fillVisible ? item.fill : item.stroke, 0, 1);
       case CircleTileArc(:final cx, :final cy, :final radius, :final outlined):
         final stroke = outlined && item.strokeVisible ? item.stroke : 0;
         if (fill == 0 && stroke == 0) return false;
         scene.addCircle((cx - originX) * r, (cy - originY) * r, radius * r,
-            stroke == 0 ? 0 : item.strokeWidth * r, fill, stroke);
+            stroke == 0 ? 0 : item.strokeWidth * r, fill, stroke, 0);
       case CircleTileRing(:final points, :final outlined):
         final stroke = outlined && item.strokeVisible ? item.stroke : 0;
         if (fill == 0 && stroke == 0) return false;

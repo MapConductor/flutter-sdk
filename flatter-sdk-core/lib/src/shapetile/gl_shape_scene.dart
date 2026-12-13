@@ -114,8 +114,7 @@ class GlShapeScene {
   }
 
   void addCircle(double x, double y, double radius, double strokeWidth,
-      int fill, int stroke,
-      {int kind = 0}) {
+      int fill, int stroke, int kind) {
     if (!orderedCircles) {
       final reach = radius + strokeWidth / 2 + 1;
       if (!(kind == 1
@@ -360,11 +359,11 @@ final class ShapeLineCommand extends ShapeDrawCommand {
 }
 
 Float32List toTilePixels(
-    Float64List points, double originX, double originY, double ratio) {
+    Float64List points, double originX, double originY, double r) {
   final out = Float32List(points.length);
   for (var i = 0; i < points.length; i += 2) {
-    out[i] = (points[i] - originX) * ratio;
-    out[i + 1] = (points[i + 1] - originY) * ratio;
+    out[i] = (points[i] - originX) * r;
+    out[i + 1] = (points[i + 1] - originY) * r;
   }
   return out;
 }

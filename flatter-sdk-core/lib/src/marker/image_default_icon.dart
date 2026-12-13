@@ -2,7 +2,7 @@ part of 'default_marker_icon.dart';
 
 class ImageDefaultIcon extends AbstractDefaultIcon {
   ImageDefaultIcon({
-    required Uint8List image,
+    required Uint8List backgroundImage,
     super.strokeColor,
     super.strokeWidth,
     super.scale,
@@ -17,10 +17,14 @@ class ImageDefaultIcon extends AbstractDefaultIcon {
     super.iconSize,
     super.debug,
     super.pixelRatio,
-  }) : super(image: image);
+  }) : super(image: backgroundImage);
+
+  /// The image content, compared by its hash.
+  @override
+  Object getUniqueProperties() => _contentHash(image!);
 
   ImageDefaultIcon copy({
-    Uint8List? image,
+    Uint8List? backgroundImage,
     ui.Color? strokeColor,
     double? strokeWidth,
     double? scale,
@@ -30,14 +34,12 @@ class ImageDefaultIcon extends AbstractDefaultIcon {
     String? labelTypeFace,
     ui.Color? labelStrokeColor,
     String? labelPosition,
-    String? labelWritingMode,
-    Offset? infoAnchor,
     double? iconSize,
     bool? debug,
     double? pixelRatio,
   }) {
     return ImageDefaultIcon(
-      image: image ?? this.image!,
+      backgroundImage: backgroundImage ?? this.image!,
       strokeColor: strokeColor ?? this.strokeColor,
       strokeWidth: strokeWidth ?? this.strokeWidth,
       scale: scale ?? this.scale,
@@ -47,8 +49,8 @@ class ImageDefaultIcon extends AbstractDefaultIcon {
       labelTypeFace: labelTypeFace ?? this.labelTypeFace,
       labelStrokeColor: labelStrokeColor ?? this.labelStrokeColor,
       labelPosition: labelPosition ?? this.labelPosition,
-      labelWritingMode: labelWritingMode ?? this.labelWritingMode,
-      infoAnchor: infoAnchor ?? requestedInfoAnchor,
+      labelWritingMode: labelWritingMode,
+      infoAnchor: requestedInfoAnchor,
       iconSize: iconSize ?? this.iconSize,
       debug: debug ?? this.debug,
       pixelRatio: pixelRatio ?? this.pixelRatio,

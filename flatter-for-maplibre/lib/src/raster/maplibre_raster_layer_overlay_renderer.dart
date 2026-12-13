@@ -8,7 +8,7 @@ typedef MapLibreRasterLayerHandle = ({String sourceId, String layerId});
 
 class MapLibreRasterLayerOverlayRenderer
     extends RasterLayerOverlayRendererInterface<MapLibreRasterLayerHandle> {
-  MapLibreRasterLayerOverlayRenderer(this.holder);
+  MapLibreRasterLayerOverlayRenderer({required this.holder});
   final MapLibreMapViewHolderInterface holder;
   ml.MapLibreMapController get map => holder.map;
   final _layers = <String, RasterLayerState>{};
@@ -31,7 +31,7 @@ class MapLibreRasterLayerOverlayRenderer
   @override
   List<MapLibreRasterLayerHandle?> onChange(
     List<
-      OverlayChangeParams<RasterLayerEntityInterface<MapLibreRasterLayerHandle>>
+      OverlayRendererInterfaceChangeParamsInterface<RasterLayerEntityInterface<MapLibreRasterLayerHandle>>
     >
     data,
   ) => [for (final item in data) _store(item.current.state)];

@@ -33,18 +33,20 @@ class MarkerState implements ComponentState {
     this.onAdded,
   })  : id = id ??
             _markerId(position, extra, icon, clickable, draggable, animation),
-        _position = position,
-        _icon = icon,
-        _animation = animation,
-        _zIndex = zIndex,
-        _clickable = clickable,
-        _draggable = draggable,
-        _onClick = onClick,
-        _onDragStart = onDragStart,
-        _onDrag = onDrag,
-        _onDragEnd = onDragEnd,
-        _onAnimateStart = onAnimateStart,
-        _onAnimateEnd = onAnimateEnd {
+        _values = _Values(
+          position: position,
+          icon: icon,
+          animation: animation,
+          zIndex: zIndex,
+          clickable: clickable,
+          draggable: draggable,
+          onClick: onClick,
+          onDragStart: onDragStart,
+          onDrag: onDrag,
+          onDragEnd: onDragEnd,
+          onAnimateStart: onAnimateStart,
+          onAnimateEnd: onAnimateEnd,
+        ) {
     _redrawWhenImageLoaded(icon);
   }
 
@@ -55,88 +57,86 @@ class MarkerState implements ComponentState {
   Object? extra;
   OnMarkerEventHandler? onAdded;
 
-  GeoPointInterface _position;
-  MarkerIconInterface? _icon;
-  MarkerAnimation? _animation;
-  int? _zIndex;
-  bool _clickable;
-  bool _draggable;
-  OnMarkerEventHandler? _onClick;
-  OnMarkerEventHandler? _onDragStart;
-  OnMarkerEventHandler? _onDrag;
-  OnMarkerEventHandler? _onDragEnd;
-  OnMarkerEventHandler? _onAnimateStart;
-  OnMarkerEventHandler? _onAnimateEnd;
-  int _iconRevision = 0;
+  // One record per marker rather than one field per attribute, as in
+  // CircleState.
+  _Values _values;
 
-  int get iconRevisionValue => _iconRevision;
-
-  void _write<T>(T previous, T next, void Function(T) store) {
-    if (previous == next) return;
-    store(next);
+  // A write compares only the field written.
+  void _write(_Values? Function(_Values) next) {
+    final value = next(_values);
+    if (value == null) return;
+    _values = value;
     mutations.notifyMutated();
   }
 
-  MarkerIconInterface? get icon => _icon;
+  int get iconRevisionValue => _values.iconRevision;
+
+  MarkerIconInterface? get icon => _values.icon;
   set icon(MarkerIconInterface? value) {
-    if (_icon == value) return;
-    _icon = value;
-    mutations.notifyMutated();
-    _redrawWhenImageLoaded(value);
+    final changed = _values.icon != value;
+    _write((it) => it.icon == value ? null : it.copyWith(icon: () => value));
+    if (changed) _redrawWhenImageLoaded(value);
   }
 
+  bool get clickable => _values.clickable;
+  set clickable(bool value) => _write(
+      (it) => it.clickable == value ? null : it.copyWith(clickable: value));
+
+  bool get draggable => _values.draggable;
+  set draggable(bool value) => _write(
+      (it) => it.draggable == value ? null : it.copyWith(draggable: value));
+
+  OnMarkerEventHandler? get onClick => _values.onClick;
+  set onClick(OnMarkerEventHandler? value) => _write((it) =>
+      it.onClick == value ? null : it.copyWith(onClick: () => value));
+
+  OnMarkerEventHandler? get onDragStart => _values.onDragStart;
+  set onDragStart(OnMarkerEventHandler? value) => _write((it) =>
+      it.onDragStart == value ? null : it.copyWith(onDragStart: () => value));
+
+  OnMarkerEventHandler? get onDrag => _values.onDrag;
+  set onDrag(OnMarkerEventHandler? value) => _write(
+      (it) => it.onDrag == value ? null : it.copyWith(onDrag: () => value));
+
+  OnMarkerEventHandler? get onDragEnd => _values.onDragEnd;
+  set onDragEnd(OnMarkerEventHandler? value) => _write((it) =>
+      it.onDragEnd == value ? null : it.copyWith(onDragEnd: () => value));
+
+  OnMarkerEventHandler? get onAnimateStart => _values.onAnimateStart;
+  set onAnimateStart(OnMarkerEventHandler? value) => _write((it) =>
+      it.onAnimateStart == value
+          ? null
+          : it.copyWith(onAnimateStart: () => value));
+
+  OnMarkerEventHandler? get onAnimateEnd => _values.onAnimateEnd;
+  set onAnimateEnd(OnMarkerEventHandler? value) => _write((it) =>
+      it.onAnimateEnd == value ? null : it.copyWith(onAnimateEnd: () => value));
+
+  int? get zIndex => _values.zIndex;
+  set zIndex(int? value) => _write(
+      (it) => it.zIndex == value ? null : it.copyWith(zIndex: () => value));
+
+  /// Makes a redraw when the image of an icon still loading arrives, provided
+  /// the icon is still attached then.
   void _redrawWhenImageLoaded(MarkerIconInterface? icon) {
     if (icon is! ImageLoadingMarkerIcon) return;
     icon.whenImageLoaded(() {
-      if (!identical(_icon, icon)) return;
-      _iconRevision++;
-      mutations.notifyMutated();
+      _write((it) => !identical(it.icon, icon)
+          ? null
+          : it.copyWith(iconRevision: it.iconRevision + 1));
     });
   }
 
-  void animate(MarkerAnimation? animation) =>
-      _write(_animation, animation, (value) => _animation = value);
+  void animate(MarkerAnimation? animation) => _write((it) =>
+      it.animation == animation
+          ? null
+          : it.copyWith(animation: () => animation));
 
-  MarkerAnimation? getAnimation() => _animation;
+  MarkerAnimation? getAnimation() => _values.animation;
 
-  GeoPointInterface get position => _position;
-  set position(GeoPointInterface value) =>
-      _write(_position, value, (next) => _position = next);
-
-  int? get zIndex => _zIndex;
-  set zIndex(int? value) => _write(_zIndex, value, (next) => _zIndex = next);
-
-  bool get clickable => _clickable;
-  set clickable(bool value) =>
-      _write(_clickable, value, (next) => _clickable = next);
-
-  bool get draggable => _draggable;
-  set draggable(bool value) =>
-      _write(_draggable, value, (next) => _draggable = next);
-
-  OnMarkerEventHandler? get onClick => _onClick;
-  set onClick(OnMarkerEventHandler? value) =>
-      _write(_onClick, value, (next) => _onClick = next);
-
-  OnMarkerEventHandler? get onDragStart => _onDragStart;
-  set onDragStart(OnMarkerEventHandler? value) =>
-      _write(_onDragStart, value, (next) => _onDragStart = next);
-
-  OnMarkerEventHandler? get onDrag => _onDrag;
-  set onDrag(OnMarkerEventHandler? value) =>
-      _write(_onDrag, value, (next) => _onDrag = next);
-
-  OnMarkerEventHandler? get onDragEnd => _onDragEnd;
-  set onDragEnd(OnMarkerEventHandler? value) =>
-      _write(_onDragEnd, value, (next) => _onDragEnd = next);
-
-  OnMarkerEventHandler? get onAnimateStart => _onAnimateStart;
-  set onAnimateStart(OnMarkerEventHandler? value) =>
-      _write(_onAnimateStart, value, (next) => _onAnimateStart = next);
-
-  OnMarkerEventHandler? get onAnimateEnd => _onAnimateEnd;
-  set onAnimateEnd(OnMarkerEventHandler? value) =>
-      _write(_onAnimateEnd, value, (next) => _onAnimateEnd = next);
+  GeoPointInterface get position => _values.position;
+  set position(GeoPointInterface value) => _write(
+      (it) => it.position == value ? null : it.copyWith(position: value));
 
   static const _omitted = _CopyArgument.omitted;
 
@@ -163,7 +163,7 @@ class MarkerState implements ComponentState {
         position: position ?? this.position,
         extra: _copyValue(extra, this.extra),
         icon: _copyValue(icon, this.icon),
-        animation: _copyValue(animation, _animation),
+        animation: _copyValue(animation, getAnimation()),
         zIndex: _copyValue(zIndex, this.zIndex),
         clickable: clickable ?? this.clickable,
         draggable: draggable ?? this.draggable,
@@ -209,8 +209,74 @@ class MarkerState implements ComponentState {
         draggable: _valueHash(draggable),
         latitude: _valueHash(position.latitude),
         longitude: _valueHash(position.longitude),
-        animation: _animation == null ? 1 : _valueHash(_animation),
+        animation: getAnimation() == null ? 1 : _valueHash(getAnimation()),
         zIndex: _valueHash(zIndex),
+      );
+}
+
+class _Values {
+  const _Values({
+    required this.position,
+    required this.icon,
+    required this.animation,
+    required this.zIndex,
+    required this.clickable,
+    required this.draggable,
+    required this.onClick,
+    required this.onDragStart,
+    required this.onDrag,
+    required this.onDragEnd,
+    required this.onAnimateStart,
+    required this.onAnimateEnd,
+    this.iconRevision = 0,
+  });
+
+  final GeoPointInterface position;
+  final MarkerIconInterface? icon;
+  final MarkerAnimation? animation;
+  final int? zIndex;
+  final bool clickable;
+  final bool draggable;
+  final OnMarkerEventHandler? onClick;
+  final OnMarkerEventHandler? onDragStart;
+  final OnMarkerEventHandler? onDrag;
+  final OnMarkerEventHandler? onDragEnd;
+  final OnMarkerEventHandler? onAnimateStart;
+  final OnMarkerEventHandler? onAnimateEnd;
+
+  /// What `iconRevision` reads. Grows each time a URL image arrives.
+  final int iconRevision;
+
+  _Values copyWith({
+    GeoPointInterface? position,
+    MarkerIconInterface? Function()? icon,
+    MarkerAnimation? Function()? animation,
+    int? Function()? zIndex,
+    bool? clickable,
+    bool? draggable,
+    OnMarkerEventHandler? Function()? onClick,
+    OnMarkerEventHandler? Function()? onDragStart,
+    OnMarkerEventHandler? Function()? onDrag,
+    OnMarkerEventHandler? Function()? onDragEnd,
+    OnMarkerEventHandler? Function()? onAnimateStart,
+    OnMarkerEventHandler? Function()? onAnimateEnd,
+    int? iconRevision,
+  }) =>
+      _Values(
+        position: position ?? this.position,
+        icon: icon == null ? this.icon : icon(),
+        animation: animation == null ? this.animation : animation(),
+        zIndex: zIndex == null ? this.zIndex : zIndex(),
+        clickable: clickable ?? this.clickable,
+        draggable: draggable ?? this.draggable,
+        onClick: onClick == null ? this.onClick : onClick(),
+        onDragStart: onDragStart == null ? this.onDragStart : onDragStart(),
+        onDrag: onDrag == null ? this.onDrag : onDrag(),
+        onDragEnd: onDragEnd == null ? this.onDragEnd : onDragEnd(),
+        onAnimateStart:
+            onAnimateStart == null ? this.onAnimateStart : onAnimateStart(),
+        onAnimateEnd: onAnimateEnd == null ? this.onAnimateEnd : onAnimateEnd(),
+        iconRevision: iconRevision ?? this.iconRevision,
       );
 }
 

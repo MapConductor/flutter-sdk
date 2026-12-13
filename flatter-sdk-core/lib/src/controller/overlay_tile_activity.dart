@@ -1,26 +1,17 @@
-import '../circle/circle_controller.dart';
-import '../polygon/polygon_controller.dart';
-import '../polyline/polyline_controller.dart';
 import '../shapetile/tile_activity.dart';
 import 'base_map_view_controller.dart';
 import 'overlay_kind.dart';
 
+/// Whether each tiler of [kind] on this map is busy -- taking a list or
+/// drawing tiles -- for the collections' onAddStart / onAddEnd. Empty for a
+/// kind without tiles.
 extension OverlayTileActivity on BaseMapViewController {
-  List<TileActivity> overlayTileActivity(OverlayKind kind) {
-    final controllers = overlayControllersOf(kind);
-    return switch (kind) {
-      OverlayKind.Circle => controllers
-          .whereType<CircleController<Object?>>()
-          .map((c) => c.tiler?.activity),
-      OverlayKind.Polyline => controllers
-          .whereType<PolylineController<Object?>>()
-          .map((c) => c.tiler?.activity),
-      OverlayKind.Polygon => controllers
-          .whereType<PolygonController<Object?>>()
-          .map((c) => c.tiler?.activity),
-      _ => const <TileActivity>[],
-    }
-        .whereType<TileActivity>()
-        .toList();
-  }
+  List<TileActivity> overlayTileActivity(OverlayKind kind) => switch (kind) {
+        OverlayKind.Circle => circleTilers().map((it) => it.activity).toList(),
+        OverlayKind.Polyline =>
+          polylineTilers().map((it) => it.activity).toList(),
+        OverlayKind.Polygon =>
+          polygonTilers().map((it) => it.activity).toList(),
+        _ => <TileActivity>[],
+      };
 }

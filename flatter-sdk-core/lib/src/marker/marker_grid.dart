@@ -35,12 +35,13 @@ abstract final class MarkerGrid {
   static double eastwardSpan(double west, double east) =>
       east - west >= 360 ? 360 : (east - west) % 360;
 
-  static ({int start, int count}) columnWalk(
+  /// The first column and the number of columns to walk east from [west].
+  static (int, int) columnWalk(
       double west, double span, int level) {
     final total = columns(level);
     final start = ((west + 180) / 360 * total).floor();
     final end = ((west + span + 180) / 360 * total).floor();
-    return (start: start, count: math.min(end - start + 1, total));
+    return (start, math.min(end - start + 1, total));
   }
 
   static int latCell(double latitude, int level) {

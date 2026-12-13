@@ -101,7 +101,7 @@ abstract class AbstractMarkerController<ActualMarker>
     });
   }
 
-  Future<MarkerIngestionResult> _ingest(
+  Future<MarkerIngestionEngineResult> _ingest(
           List<MarkerState> data, bool Function(String) shouldTile,
           {bool removeMissing = true}) =>
       MarkerIngestionEngine.ingestWithOptions(
@@ -274,16 +274,16 @@ class _MarkerRendererAdapter<ActualMarker> extends OverlayRendererInterface<
           List<OverlayAddParams<MarkerState>> data) =>
       renderer.onAdd([
         for (final item in data)
-          MarkerAddParams(state: item.state, bitmapIcon: _bitmapOf(item.state)),
+          MarkerOverlayRendererInterfaceAddParamsInterface(state: item.state, bitmapIcon: _bitmapOf(item.state)),
       ]);
 
   @override
   FutureOr<List<ActualMarker?>> onChange(
-          List<OverlayChangeParams<MarkerEntityInterface<ActualMarker>>>
+          List<OverlayRendererInterfaceChangeParamsInterface<MarkerEntityInterface<ActualMarker>>>
               data) =>
       renderer.onChange([
         for (final item in data)
-          MarkerChangeParams(
+          MarkerOverlayRendererInterfaceChangeParamsInterface(
             current: item.current,
             prev: item.prev,
             bitmapIcon: _bitmapOf(item.current.state),

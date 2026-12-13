@@ -12,6 +12,10 @@ class MapLibreMarkerController
     super.markerTileSet,
   });
 
+  void setRasterLayerCallback(MarkerTileRasterLayerCallback? callback) {
+    markerTileSet?.setRasterLayerCallback(callback);
+  }
+
   final _watched = Expando<ImageLoadingMarkerIcon>();
 
   // Direct composition also needs to redraw images outside a widget scope.

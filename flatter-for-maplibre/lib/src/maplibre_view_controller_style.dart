@@ -2,24 +2,6 @@ part of 'maplibre_view_controller.dart';
 
 mixin _MapLibreViewControllerStyle on _MapLibreControllerBase {
   MapLibreDesignTypeChangeHandler? _designListener;
-  @override
-  void setMapDesignTypeChangeListener(
-    MapLibreDesignTypeChangeHandler listener,
-  ) {
-    _designListener = listener;
-  }
-
-  @override
-  void setMapDesignType(MapLibreMapDesignTypeInterface value) {
-    if (_disposed) return;
-    final apply = onDesignRequested;
-    if (apply != null) {
-      apply(value);
-    } else {
-      unawaited(map.setStyle(value.styleJsonURL));
-    }
-    _designListener?.call(value);
-  }
 
   Future<void> _mountTiles(String id, String? url, int size) async {
     if (_disposed) return;
@@ -123,7 +105,7 @@ mixin _MapLibreViewControllerStyle on _MapLibreControllerBase {
         await _polygons.fill.redraw();
         await _polygons.outline.redraw();
         await _rasters.onPostProcess();
-        await _ground.onPostProcess();
+        await _groundController.reapplyStyle();
         if (!_disposed && notify) notifyStyleLoaded();
       });
 

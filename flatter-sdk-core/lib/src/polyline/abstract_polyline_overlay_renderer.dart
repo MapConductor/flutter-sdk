@@ -2,22 +2,22 @@ import 'polyline.dart';
 import 'polyline_entity.dart';
 import 'polyline_overlay_renderer_interface.dart';
 
-abstract class AbstractPolylineOverlayRenderer<A>
-    extends PolylineOverlayRendererInterface<A> {
-  A? createPolyline(PolylineState state);
-  A? updatePolylineProperties(A? polyline, PolylineEntityInterface<A> current,
-      PolylineEntityInterface<A> prev);
-  void removePolyline(PolylineEntityInterface<A> entity);
+abstract class AbstractPolylineOverlayRenderer<ActualPolyline>
+    extends PolylineOverlayRendererInterface<ActualPolyline> {
+  ActualPolyline? createPolyline(PolylineState state);
+  ActualPolyline? updatePolylineProperties(ActualPolyline? polyline, PolylineEntityInterface<ActualPolyline> current,
+      PolylineEntityInterface<ActualPolyline> prev);
+  void removePolyline(PolylineEntityInterface<ActualPolyline> entity);
   @override
-  List<A?> onAdd(List<PolylineAddParams> data) =>
+  List<ActualPolyline?> onAdd(List<PolylineOverlayRendererInterfaceAddParamsInterface> data) =>
       [for (final item in data) createPolyline(item.state)];
   @override
-  List<A?> onChange(List<PolylineChangeParams<A>> data) => [
+  List<ActualPolyline?> onChange(List<PolylineOverlayRendererInterfaceChangeParamsInterface<ActualPolyline>> data) => [
         for (final item in data)
           updatePolylineProperties(item.prev.polyline, item.current, item.prev)
       ];
   @override
-  void onRemove(List<PolylineEntityInterface<A>> data) {
+  void onRemove(List<PolylineEntityInterface<ActualPolyline>> data) {
     for (final item in data) removePolyline(item);
   }
 

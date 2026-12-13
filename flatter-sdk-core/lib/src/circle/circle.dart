@@ -22,10 +22,10 @@ class CircleState implements ComponentState {
     Color strokeColor = const Color(0xffff0000),
     double strokeWidth = 1,
     Color fillColor = const Color(0x7fffffff),
+    String? id,
     int? zIndex,
     Object? extra,
     OnCircleEventHandler? onClick,
-    String? id,
     this.onAdded,
   })  : id = id ??
             combineOverlayHashes([
@@ -39,16 +39,18 @@ class CircleState implements ComponentState {
               signedInt32(fillColor.toARGB32()),
               overlayValueHash(zIndex)
             ]).toString(),
-        _center = center,
-        _radiusMeters = radiusMeters,
-        _geodesic = geodesic,
-        _clickable = clickable,
-        _strokeColor = strokeColor,
-        _strokeWidth = strokeWidth,
-        _fillColor = fillColor,
-        _zIndex = zIndex,
-        _extra = extra,
-        _onClick = onClick;
+        _values = _Values(
+          center: center,
+          clickable: clickable,
+          radiusMeters: radiusMeters,
+          geodesic: geodesic,
+          strokeColor: strokeColor,
+          strokeWidth: strokeWidth,
+          fillColor: fillColor,
+          extra: extra,
+          zIndex: zIndex,
+          onClick: onClick,
+        );
 
   @override
   final String id;
@@ -57,168 +59,81 @@ class CircleState implements ComponentState {
   final mutations = StateMutationSignal();
 
   OnCircleAddedHandler? onAdded;
-  GeoPointInterface _center;
-  double _radiusMeters;
-  bool _geodesic;
-  bool _clickable;
-  Color _strokeColor;
-  double _strokeWidth;
-  Color _fillColor;
-  int? _zIndex;
-  Object? _extra;
-  OnCircleEventHandler? _onClick;
 
-  int _revision = 0;
-  int _changedFields = 0;
+  // One record per circle, rather than one per attribute.
+  _Values _values;
 
-  GeoPointInterface get center => _center;
-  set center(GeoPointInterface value) {
-    if (_center == value) return;
-    _center = value;
-    _revision++;
-    _changedFields |= 1 << 0;
+  void _update(_Values next) {
+    if (_values == next) return;
+    _values = next.copyWith(
+      revision: _values.revision + 1,
+      changedFields: _values.changedFields | _values.difference(next),
+    );
     mutations.notifyMutated();
   }
 
-  double get radiusMeters => _radiusMeters;
-  set radiusMeters(double value) {
-    if (_radiusMeters == value) return;
-    _radiusMeters = value;
-    _revision++;
-    _changedFields |= 1 << 1;
-    mutations.notifyMutated();
-  }
+  GeoPointInterface get center => _values.center;
+  set center(GeoPointInterface value) =>
+      _update(_values.copyWith(center: value));
 
-  bool get geodesic => _geodesic;
-  set geodesic(bool value) {
-    if (_geodesic == value) return;
-    _geodesic = value;
-    _revision++;
-    _changedFields |= 1 << 2;
-    mutations.notifyMutated();
-  }
+  bool get clickable => _values.clickable;
+  set clickable(bool value) => _update(_values.copyWith(clickable: value));
 
-  bool get clickable => _clickable;
-  set clickable(bool value) {
-    if (_clickable == value) return;
-    _clickable = value;
-    _revision++;
-    _changedFields |= 1 << 3;
-    mutations.notifyMutated();
-  }
+  double get radiusMeters => _values.radiusMeters;
+  set radiusMeters(double value) =>
+      _update(_values.copyWith(radiusMeters: value));
 
-  Color get strokeColor => _strokeColor;
-  set strokeColor(Color value) {
-    if (_strokeColor == value) return;
-    _strokeColor = value;
-    _revision++;
-    _changedFields |= 1 << 4;
-    mutations.notifyMutated();
-  }
+  bool get geodesic => _values.geodesic;
+  set geodesic(bool value) => _update(_values.copyWith(geodesic: value));
 
-  double get strokeWidth => _strokeWidth;
-  set strokeWidth(double value) {
-    if (_strokeWidth == value) return;
-    _strokeWidth = value;
-    _revision++;
-    _changedFields |= 1 << 5;
-    mutations.notifyMutated();
-  }
+  Color get strokeColor => _values.strokeColor;
+  set strokeColor(Color value) =>
+      _update(_values.copyWith(strokeColor: value));
 
-  Color get fillColor => _fillColor;
-  set fillColor(Color value) {
-    if (_fillColor == value) return;
-    _fillColor = value;
-    _revision++;
-    _changedFields |= 1 << 6;
-    mutations.notifyMutated();
-  }
+  double get strokeWidth => _values.strokeWidth;
+  set strokeWidth(double value) =>
+      _update(_values.copyWith(strokeWidth: value));
 
-  int? get zIndex => _zIndex;
-  set zIndex(int? value) {
-    if (_zIndex == value) return;
-    _zIndex = value;
-    _revision++;
-    _changedFields |= 1 << 8;
-    mutations.notifyMutated();
-  }
+  Color get fillColor => _values.fillColor;
+  set fillColor(Color value) => _update(_values.copyWith(fillColor: value));
 
-  Object? get extra => _extra;
-  set extra(Object? value) {
-    if (_extra == value) return;
-    _extra = value;
-    _revision++;
-    _changedFields |= 1 << 7;
-    mutations.notifyMutated();
-  }
+  Object? get extra => _values.extra;
+  set extra(Object? value) => _update(_values.copyWith(extra: () => value));
 
-  OnCircleEventHandler? get onClick => _onClick;
-  set onClick(OnCircleEventHandler? value) {
-    if (_onClick == value) return;
-    _onClick = value;
-    _revision++;
-    mutations.notifyMutated();
-  }
+  int? get zIndex => _values.zIndex;
+  set zIndex(int? value) => _update(_values.copyWith(zIndex: () => value));
+
+  OnCircleEventHandler? get onClick => _values.onClick;
+  set onClick(OnCircleEventHandler? value) =>
+      _update(_values.copyWith(onClick: () => value));
 
   // An identity token avoids keeping removed states, callbacks and extra data alive.
   Object? _tileToken;
   int _tileRevision = -1;
   Object? get tileSnapshot {
     if (center.runtimeType != GeoPoint) return null;
-    if (_tileRevision != _revision) {
-      _tileRevision = _revision;
+    if (_tileRevision != _values.revision) {
+      _tileRevision = _values.revision;
       _tileToken = Object();
     }
     return _tileToken;
   }
 
-  Object captureValues() => (
-        center: center,
-        radiusMeters: radiusMeters,
-        geodesic: geodesic,
-        clickable: clickable,
-        strokeColor: strokeColor,
-        strokeWidth: strokeWidth,
-        fillColor: fillColor,
-        extra: extra,
-        zIndex: zIndex,
-        revision: _revision
-      );
+  Object captureValues() => _values;
 
   int changeMaskSince(Object snapshot, bool sameState) {
-    final applied = snapshot as _CircleValues;
-    if (sameState && applied.revision != _revision) return _changedFields;
-    var mask = 0;
-    if (applied.center != center) mask |= 1 << 0;
-    if (applied.radiusMeters != radiusMeters) mask |= 1 << 1;
-    if (applied.geodesic != geodesic) mask |= 1 << 2;
-    if (applied.clickable != clickable) mask |= 1 << 3;
-    if (applied.strokeColor != strokeColor) mask |= 1 << 4;
-    if (applied.strokeWidth != strokeWidth) mask |= 1 << 5;
-    if (applied.fillColor != fillColor) mask |= 1 << 6;
-    if (applied.extra != extra) mask |= 1 << 7;
-    if (applied.zIndex != zIndex) mask |= 1 << 8;
-    return mask;
+    final applied = snapshot as _Values;
+    final current = _values;
+    if (identical(current, applied)) return 0;
+    return sameState && current.revision != applied.revision
+        ? current.changedFields
+        : applied.difference(current);
   }
 
-  CircleFingerPrint snapshotFingerPrint(Object snapshot) {
-    final values = snapshot as _CircleValues;
-    return CircleFingerPrint(
-      id: overlayValueHash(id),
-      center: overlayValueHash(values.center),
-      radiusMeters: overlayDoubleHash(values.radiusMeters),
-      clickable: overlayValueHash(values.clickable),
-      geodesic: overlayValueHash(values.geodesic),
-      strokeColor: signedInt32(values.strokeColor.toARGB32()),
-      strokeWidth: overlayFloatHash(values.strokeWidth),
-      fillColor: signedInt32(values.fillColor.toARGB32()),
-      zIndex: overlayValueHash(values.zIndex),
-      extra: overlayValueHash(values.extra),
-    );
-  }
+  CircleFingerPrint snapshotFingerPrint(Object snapshot) =>
+      _fingerPrint(snapshot as _Values);
 
   CircleState copy({
-    String? id,
     GeoPointInterface? center,
     double? radiusMeters,
     bool? geodesic,
@@ -226,13 +141,13 @@ class CircleState implements ComponentState {
     Color? strokeColor,
     double? strokeWidth,
     Color? fillColor,
+    String? id,
     Object? zIndex = _CopyArgument.omitted,
     Object? extra = _CopyArgument.omitted,
     OnCircleEventHandler? onClick = _omittedHandler,
     OnCircleAddedHandler? onAdded = _omittedHandler,
   }) =>
       CircleState(
-        id: id,
         center: center ?? this.center,
         radiusMeters: radiusMeters ?? this.radiusMeters,
         geodesic: geodesic ?? this.geodesic,
@@ -240,6 +155,7 @@ class CircleState implements ComponentState {
         strokeColor: strokeColor ?? this.strokeColor,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         fillColor: fillColor ?? this.fillColor,
+        id: id,
         zIndex: identical(zIndex, _CopyArgument.omitted)
             ? this.zIndex
             : zIndex as int?,
@@ -265,32 +181,115 @@ class CircleState implements ComponentState {
         overlayValueHash(zIndex)
       ]);
 
-  CircleFingerPrint fingerPrint() => CircleFingerPrint(
+  CircleFingerPrint fingerPrint() => _fingerPrint(_values);
+
+  CircleFingerPrint _fingerPrint(_Values snapshot) => CircleFingerPrint(
         id: overlayValueHash(id),
-        center: overlayValueHash(center),
-        radiusMeters: overlayDoubleHash(radiusMeters),
-        clickable: overlayValueHash(clickable),
-        geodesic: overlayValueHash(geodesic),
-        strokeColor: signedInt32(strokeColor.toARGB32()),
-        strokeWidth: overlayFloatHash(strokeWidth),
-        fillColor: signedInt32(fillColor.toARGB32()),
-        zIndex: overlayValueHash(zIndex),
-        extra: overlayValueHash(extra),
+        center: overlayValueHash(snapshot.center),
+        radiusMeters: overlayDoubleHash(snapshot.radiusMeters),
+        clickable: overlayValueHash(snapshot.clickable),
+        geodesic: overlayValueHash(snapshot.geodesic),
+        strokeColor: signedInt32(snapshot.strokeColor.toARGB32()),
+        strokeWidth: overlayFloatHash(snapshot.strokeWidth),
+        fillColor: signedInt32(snapshot.fillColor.toARGB32()),
+        zIndex: overlayValueHash(snapshot.zIndex),
+        extra: overlayValueHash(snapshot.extra),
       );
 }
 
-typedef _CircleValues = ({
-  GeoPointInterface center,
-  double radiusMeters,
-  bool geodesic,
-  bool clickable,
-  Color strokeColor,
-  double strokeWidth,
-  Color fillColor,
-  Object? extra,
-  int? zIndex,
-  int revision
-});
+class _Values {
+  const _Values({
+    required this.center,
+    required this.clickable,
+    required this.radiusMeters,
+    required this.geodesic,
+    required this.strokeColor,
+    required this.strokeWidth,
+    required this.fillColor,
+    required this.extra,
+    required this.zIndex,
+    required this.onClick,
+    this.revision = 0,
+    this.changedFields = 0,
+  });
+
+  final GeoPointInterface center;
+  final bool clickable;
+  final double radiusMeters;
+  final bool geodesic;
+  final Color strokeColor;
+  final double strokeWidth;
+  final Color fillColor;
+  final Object? extra;
+  final int? zIndex;
+  final OnCircleEventHandler? onClick;
+  final int revision;
+  final int changedFields;
+
+  _Values copyWith({
+    GeoPointInterface? center,
+    bool? clickable,
+    double? radiusMeters,
+    bool? geodesic,
+    Color? strokeColor,
+    double? strokeWidth,
+    Color? fillColor,
+    Object? Function()? extra,
+    int? Function()? zIndex,
+    OnCircleEventHandler? Function()? onClick,
+    int? revision,
+    int? changedFields,
+  }) =>
+      _Values(
+        center: center ?? this.center,
+        clickable: clickable ?? this.clickable,
+        radiusMeters: radiusMeters ?? this.radiusMeters,
+        geodesic: geodesic ?? this.geodesic,
+        strokeColor: strokeColor ?? this.strokeColor,
+        strokeWidth: strokeWidth ?? this.strokeWidth,
+        fillColor: fillColor ?? this.fillColor,
+        extra: extra == null ? this.extra : extra(),
+        zIndex: zIndex == null ? this.zIndex : zIndex(),
+        onClick: onClick == null ? this.onClick : onClick(),
+        revision: revision ?? this.revision,
+        changedFields: changedFields ?? this.changedFields,
+      );
+
+  int difference(_Values other) {
+    var mask = 0;
+    if (center != other.center) mask |= 1 << 0;
+    if (clickable != other.clickable) mask |= 1 << 3;
+    if (radiusMeters != other.radiusMeters) mask |= 1 << 1;
+    if (geodesic != other.geodesic) mask |= 1 << 2;
+    if (strokeColor != other.strokeColor) mask |= 1 << 4;
+    if (strokeWidth != other.strokeWidth) mask |= 1 << 5;
+    if (fillColor != other.fillColor) mask |= 1 << 6;
+    if (extra != other.extra) mask |= 1 << 7;
+    if (zIndex != other.zIndex) mask |= 1 << 8;
+    return mask;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Values &&
+      center == other.center &&
+      clickable == other.clickable &&
+      radiusMeters == other.radiusMeters &&
+      geodesic == other.geodesic &&
+      strokeColor == other.strokeColor &&
+      strokeWidth == other.strokeWidth &&
+      fillColor == other.fillColor &&
+      extra == other.extra &&
+      zIndex == other.zIndex &&
+      onClick == other.onClick &&
+      revision == other.revision &&
+      changedFields == other.changedFields;
+
+  @override
+  int get hashCode => Object.hash(center, clickable, radiusMeters, geodesic,
+      strokeColor, strokeWidth, fillColor, extra, zIndex, onClick, revision,
+      changedFields);
+}
 
 class CircleEvent {
   CircleEvent({required this.state, required GeoPointInterface clicked})

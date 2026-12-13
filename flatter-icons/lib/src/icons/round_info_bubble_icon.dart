@@ -14,20 +14,38 @@ class RoundInfoBubbleIcon extends _CustomIcon {
   final String? asset;
 
   RoundInfoBubbleIcon copy({
+    String? asset,
     String? label,
     ui.Color? fillColor,
     double? scale,
-    double? iconSize,
-    String? asset,
-    bool? debug,
+    required double iconSize,
   }) => RoundInfoBubbleIcon(
     label: label ?? this.label,
     fillColor: fillColor ?? this.fillColor,
     scale: scale ?? this.scale,
-    iconSize: iconSize ?? this.iconSize,
+    iconSize: iconSize,
     asset: asset ?? this.asset,
-    debug: debug ?? this.debug,
+    debug: debug,
   );
+
+  Object get _properties => (
+    iconDrawable: asset,
+    label: label,
+    fillColor: fillColor,
+    scale: scale,
+    iconSize: iconSize,
+    debug: debug,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RoundInfoBubbleIcon && _properties == other._properties;
+
+  @override
+  int get hashCode => _properties.hashCode;
+
+  @override
+  String toString() => 'RoundInfoBubbleIcon($_properties)';
   static Future<RoundInfoBubbleIcon> create({
     required String label,
     ui.Color fillColor = _white,

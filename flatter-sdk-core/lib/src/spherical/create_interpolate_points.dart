@@ -9,8 +9,9 @@ typedef PathInterpolator = GeoPoint Function({
   required double fraction,
 });
 
-List<GeoPointInterface> densifyAlongGeodesic(
-        List<GeoPointInterface> points, double maxSegmentLength) =>
+List<GeoPointInterface> densifyAlongGeodesic(List<GeoPointInterface> points,
+        // Maximum segment length in metres.
+        [double maxSegmentLength = 10000.0]) =>
     densifyPath(points, maxSegmentLength, WGS84Geodesic.interpolate);
 
 List<GeoPointInterface> densifyPath(List<GeoPointInterface> points,

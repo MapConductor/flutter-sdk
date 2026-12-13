@@ -15,9 +15,21 @@ enum MapDiagnosticLevel {
   final String consequence;
 }
 
+/// Where [MapDiagnostics] reports go (Kotlin `MapDiagnostics.Sink`).
+class MapDiagnosticsSink {
+  const MapDiagnosticsSink(this._log);
+
+  final void Function(String message) _log;
+
+  void log(String message) => _log(message);
+}
+
+void _logWarning(String message) =>
+    developer.log(message, name: 'MapConductor', level: 900);
+
 abstract final class MapDiagnostics {
-  static void Function(String) sink =
-      (message) => developer.log(message, name: 'MapConductor', level: 900);
+  /// The default logs a warning. Tests and custom loggers replace it.
+  static MapDiagnosticsSink sink = const MapDiagnosticsSink(_logWarning);
   static final _reported = <(String, MapCapability, MapDiagnosticLevel)>{};
 
   static bool report({
@@ -28,7 +40,7 @@ abstract final class MapDiagnostics {
     String? subject,
   }) {
     if (!_reported.add((provider, capability, level))) return false;
-    sink(
+    sink.log(
         '${subject ?? capability.id} ${level.phrase} $provider ($reason); ${level.consequence}');
     return true;
   }

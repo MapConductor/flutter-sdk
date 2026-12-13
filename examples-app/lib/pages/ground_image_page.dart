@@ -105,7 +105,7 @@ extension GroundImagePage on DemoState {
               value: m.url,
               onChanged: (v) => run(() async {
                 final bytes = v
-                    ? await RemoteImageLoader.load(
+                    ? await _loadRemote(
                         'https://raw.githubusercontent.com/MapConductor/android-sdk/develop/example-app/src/main/res/drawable/university_of_eswatini.png',
                       )
                     : (await rootBundle.load(
@@ -136,4 +136,10 @@ extension GroundImagePage on DemoState {
       ],
     );
   }
+}
+
+Future<Uint8List?> _loadRemote(String url) {
+  final done = Completer<Uint8List?>();
+  RemoteImageLoader.load(url, done.complete);
+  return done.future;
 }

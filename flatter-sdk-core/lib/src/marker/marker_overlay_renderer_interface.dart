@@ -6,14 +6,14 @@ import 'marker.dart';
 import 'marker_draw_order.dart';
 import 'marker_entity.dart';
 
-class MarkerAddParams {
-  const MarkerAddParams({required this.state, required this.bitmapIcon});
+class MarkerOverlayRendererInterfaceAddParamsInterface {
+  const MarkerOverlayRendererInterfaceAddParamsInterface({required this.state, required this.bitmapIcon});
   final MarkerState state;
   final BitmapIcon bitmapIcon;
 }
 
-class MarkerChangeParams<ActualMarker> {
-  const MarkerChangeParams({
+class MarkerOverlayRendererInterfaceChangeParamsInterface<ActualMarker> {
+  const MarkerOverlayRendererInterfaceChangeParamsInterface({
     required this.current,
     required this.prev,
     required this.bitmapIcon,
@@ -29,9 +29,9 @@ abstract class MarkerOverlayRendererInterface<ActualMarker> {
 
   MapViewHolderInterface<Object?, Object?> get holder;
 
-  FutureOr<List<ActualMarker?>> onAdd(List<MarkerAddParams> data);
+  FutureOr<List<ActualMarker?>> onAdd(List<MarkerOverlayRendererInterfaceAddParamsInterface> data);
   FutureOr<List<ActualMarker?>> onChange(
-      List<MarkerChangeParams<ActualMarker>> data);
+      List<MarkerOverlayRendererInterfaceChangeParamsInterface<ActualMarker>> data);
   FutureOr<void> onRemove(List<MarkerEntityInterface<ActualMarker>> data);
   FutureOr<void> onAnimate(MarkerEntityInterface<ActualMarker> entity);
   FutureOr<void> onPostProcess();

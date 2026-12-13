@@ -10,7 +10,7 @@ class Thing implements ComponentState {
   final String id;
   @override
   final mutations = StateMutationSignal();
-  late final NotifyingState<String> _label;
+  late final MutableState<String> _label;
   String get label => _label.value;
   set label(String value) => _label.value = value;
 }

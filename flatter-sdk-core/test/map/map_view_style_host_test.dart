@@ -139,7 +139,7 @@ void main() {
     calls = [];
     logs = [];
     final previous = MapDiagnostics.sink;
-    MapDiagnostics.sink = logs.add;
+    MapDiagnostics.sink = MapDiagnosticsSink(logs.add);
     addTearDown(() {
       host.dispose();
       controller.destroy();

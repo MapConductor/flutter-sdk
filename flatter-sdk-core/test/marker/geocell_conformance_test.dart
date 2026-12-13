@@ -22,7 +22,7 @@ void main() {
             MarkerGrid.eastwardSpan(numAt(1), numAt(2)),
             intAt(3),
           )) {
-            (:final start, :final count) => '$start,$count',
+            (final start, final count) => '$start,$count',
           },
         'morton' => MarkerGrid.morton(intAt(1), intAt(2), intAt(3)).toString(),
         _ => throw StateError(row.first),

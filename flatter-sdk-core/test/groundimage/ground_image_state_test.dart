@@ -21,10 +21,12 @@ void main() {
   test('a stale image load cannot overwrite the current image', () async {
     final first = Completer<Uint8List?>();
     final second = Completer<Uint8List?>();
+    addTearDown(RemoteImageLoader.resetForTest);
+    RemoteImageLoader.fetch =
+        (url) => url == 'first' ? first.future : second.future;
     final state = GroundImageState.fromUrl(
       bounds: GeoRectBounds(),
       imageUrl: 'first',
-      loadImage: (url) => url == 'first' ? first.future : second.future,
     );
     state.imageUrl = 'second';
     first.complete(Uint8List.fromList([1]));

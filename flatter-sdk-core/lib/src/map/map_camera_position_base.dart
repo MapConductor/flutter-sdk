@@ -43,6 +43,22 @@ class MapCameraPosition implements MapCameraPositionInterface, CameraTarget {
         _bearing = bearing,
         _tilt = tilt;
 
+  /// [cameraPosition] itself when it is a [MapCameraPosition], otherwise a
+  /// copy of its values. android-sdk declares this per provider as
+  /// `MapCameraPosition.Companion.from`; Dart has no static extensions.
+  factory MapCameraPosition.from(MapCameraPositionInterface cameraPosition) =>
+      cameraPosition is MapCameraPosition
+          ? cameraPosition
+          : MapCameraPosition(
+              position: cameraPosition.position,
+              zoom: cameraPosition.zoom,
+              bearing: cameraPosition.bearing,
+              tilt: cameraPosition.tilt,
+              paddings: cameraPosition.paddings,
+              visibleRegion: cameraPosition.visibleRegion,
+              fov: cameraPosition.fov,
+            );
+
   static final Default = MapCameraPosition(
     position: GeoPoint.fromLatLong(0, 0),
     zoom: 0,

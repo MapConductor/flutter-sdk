@@ -5,8 +5,8 @@ class OverlayAddParams<StateType> {
   final StateType state;
 }
 
-class OverlayChangeParams<EntityType> {
-  const OverlayChangeParams({required this.current, required this.prev});
+class OverlayRendererInterfaceChangeParamsInterface<EntityType> {
+  const OverlayRendererInterfaceChangeParamsInterface({required this.current, required this.prev});
   final EntityType current;
   final EntityType prev;
 }
@@ -14,7 +14,7 @@ class OverlayChangeParams<EntityType> {
 abstract class OverlayRendererInterface<ActualType, StateType, EntityType> {
   FutureOr<List<ActualType?>> onAdd(List<OverlayAddParams<StateType>> data);
   FutureOr<List<ActualType?>> onChange(
-      List<OverlayChangeParams<EntityType>> data);
+      List<OverlayRendererInterfaceChangeParamsInterface<EntityType>> data);
   FutureOr<void> onRemove(List<EntityType> data);
   FutureOr<void> onPostProcess();
 }

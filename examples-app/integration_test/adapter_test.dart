@@ -121,7 +121,7 @@ void main() {
     MapDriverConformance.checkCascadeOrder();
     MapDriverConformance.checkCapabilityDeclarations(state.serviceRegistry);
     MapDriverConformance.checkOverlaySlots(
-      OverlayKind.values.expand(controller.overlayControllersOf),
+      OverlayKind.values.expand(controller.overlayControllersOf).toList(),
     );
     expect(controller.overlayTileActivity(OverlayKind.Circle), hasLength(1));
     expect(controller.overlayTileActivity(OverlayKind.Marker), isEmpty);
@@ -414,7 +414,7 @@ void main() {
       lessThan(withCircleTiles.indexOf('circle-layer')),
     );
 
-    await controller.cameraMove(
+    await controller.handleMoveCamera(
       MapCameraPosition(position: east, zoom: 15, bearing: 25),
     );
     for (

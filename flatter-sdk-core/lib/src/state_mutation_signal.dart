@@ -34,19 +34,41 @@ class StateMutationSignal {
     }
   }
 
-  NotifyingState<T> notifying<T>(T initial) => NotifyingState._(initial, this);
+  /// A [MutableState] holding [initial] that reports its writes to this
+  /// signal. An assignment equal to the current value is dropped.
+  MutableState<T> notifying<T>(T initial) => _NotifyingState(initial, this);
 }
 
-class NotifyingState<T> {
-  NotifyingState._(this._value, this._signal);
+/// A readable and writable value holder, the Dart counterpart of Compose's
+/// `MutableState`.
+abstract interface class MutableState<T> {
+  T get value;
+  set value(T value);
+
+  T component1();
+
+  void Function(T) component2();
+}
+
+/// Writes through and reports the write. Only a real change is reported.
+class _NotifyingState<T> implements MutableState<T> {
+  _NotifyingState(this._value, this._signal);
 
   T _value;
   final StateMutationSignal _signal;
 
+  @override
   T get value => _value;
+  @override
   set value(T value) {
     if (_value == value) return;
     _value = value;
     _signal.notifyMutated();
   }
+
+  @override
+  T component1() => value;
+
+  @override
+  void Function(T) component2() => (it) => value = it;
 }

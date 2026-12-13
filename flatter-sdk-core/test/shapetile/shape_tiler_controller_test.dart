@@ -30,7 +30,7 @@ class _Circles extends CircleOverlayRendererInterface<String> {
   Set<String> refuse = {};
 
   @override
-  List<String?> onAdd(List<CircleAddParams> data) => [
+  List<String?> onAdd(List<CircleOverlayRendererInterfaceAddParamsInterface> data) => [
         for (final item in data)
           if (refuse.contains(item.state.id)) null else _add(item.state.id),
       ];
@@ -40,7 +40,7 @@ class _Circles extends CircleOverlayRendererInterface<String> {
   }
 
   @override
-  List<String?> onChange(List<CircleChangeParams<String>> data) =>
+  List<String?> onChange(List<CircleOverlayRendererInterfaceChangeParamsInterface<String>> data) =>
       [for (final item in data) item.current.circle];
   @override
   void onRemove(List<CircleEntityInterface<String>> data) =>
@@ -51,10 +51,10 @@ class _Circles extends CircleOverlayRendererInterface<String> {
 
 class _Rasters extends RasterLayerOverlayRendererInterface<String> {
   @override
-  List<String?> onAdd(List<RasterLayerAddParams> data) =>
+  List<String?> onAdd(List<RasterLayerOverlayRendererInterfaceAddParamsInterface> data) =>
       [for (final item in data) item.state.id];
   @override
-  List<String?> onChange(List<RasterLayerChangeParams<String>> data) =>
+  List<String?> onChange(List<RasterLayerOverlayRendererInterfaceChangeParamsInterface<String>> data) =>
       [for (final item in data) item.current.layer];
   @override
   void onRemove(List<RasterLayerEntityInterface<String>> data) {}

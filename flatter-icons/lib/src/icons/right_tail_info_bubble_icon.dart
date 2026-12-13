@@ -18,24 +18,43 @@ class RightTailInfoBubbleIcon extends _CustomIcon {
   final ui.Color labelTextColor;
 
   RightTailInfoBubbleIcon copy({
+    String? asset,
     String? label,
     String? snippet,
-    String? asset,
     ui.Color? fillColor,
-    ui.Color? labelTextColor,
     double? scale,
-    double? iconSize,
-    bool? debug,
+    required double iconSize,
   }) => RightTailInfoBubbleIcon(
     label: label ?? this.label,
     snippet: snippet ?? this.snippet,
     asset: asset ?? this.asset,
     fillColor: fillColor ?? this.fillColor,
-    labelTextColor: labelTextColor ?? this.labelTextColor,
+    labelTextColor: labelTextColor,
     scale: scale ?? this.scale,
-    iconSize: iconSize ?? this.iconSize,
-    debug: debug ?? this.debug,
+    iconSize: iconSize,
+    debug: debug,
   );
+
+  Object get _properties => (
+    iconDrawable: asset,
+    label: label,
+    snippet: snippet,
+    fillColor: fillColor,
+    labelTextColor: labelTextColor,
+    scale: scale,
+    iconSize: iconSize,
+    debug: debug,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RightTailInfoBubbleIcon && _properties == other._properties;
+
+  @override
+  int get hashCode => _properties.hashCode;
+
+  @override
+  String toString() => 'RightTailInfoBubbleIcon($_properties)';
   static Future<RightTailInfoBubbleIcon> create({
     required String label,
     required String snippet,

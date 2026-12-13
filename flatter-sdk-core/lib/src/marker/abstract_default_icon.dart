@@ -129,6 +129,49 @@ abstract class AbstractDefaultIcon extends AbstractMarkerIcon
   @override
   Size get extentRatio => layout.extentRatio;
   Object getUniqueProperties() => fillColor;
+
+  /// Kotlin `BaseIconProperties`: the appearance shared by every default
+  /// icon, plus the image source this port keeps in the base class.
+  Object get baseProperties => (
+    strokeColor: strokeColor,
+    strokeWidth: strokeWidth,
+    scale: scale,
+    label: label,
+    labelTextColor: labelTextColor,
+    labelTextSize: labelTextSize,
+    labelTypeFace: labelTypeFace,
+    labelStrokeColor: labelStrokeColor,
+    infoAnchor: requestedInfoAnchor,
+    iconSize: iconSize,
+    debug: debug,
+    labelPosition: labelPosition,
+    labelWritingMode: labelWritingMode,
+    anchor: requestedAnchor,
+    square: square,
+    asset: asset,
+    image: image == null ? null : _contentHash(image!),
+    imageUrl: imageUrl,
+    remoteReady: _remote != null,
+    pixelRatio: pixelRatio,
+  );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other.runtimeType != runtimeType) return false;
+    other as AbstractDefaultIcon;
+    return baseProperties == other.baseProperties &&
+        getUniqueProperties() == other.getUniqueProperties();
+  }
+
+  @override
+  int get hashCode =>
+      baseProperties.hashCode * 31 + getUniqueProperties().hashCode;
+
+  @override
+  String toString() =>
+      '$runtimeType(baseProperties=$baseProperties, '
+      'uniqueProperties=${getUniqueProperties()})';
   void drawMarkerFill(
     ui.Canvas canvas,
     ui.Path path,
@@ -175,19 +218,20 @@ abstract class AbstractDefaultIcon extends AbstractMarkerIcon
   ({BitmapIcon body, MarkerTileLabel? label}) tileParts() =>
       (body: _body ?? _empty, label: _tileLabel);
   @override
-  void whenImageLoaded(void Function() listener) {
+  bool whenImageLoaded(void Function() listener) {
     final download = _download;
     if (download != null) {
       download.then((loaded) {
         if (loaded) listener();
       });
-      return;
+      return true;
     }
-    if (_bitmap == null)
-      ready.then<void>(
-        (_) => listener(),
-        onError: (Object _, StackTrace __) {},
-      );
+    if (_bitmap != null) return false;
+    ready.then<void>(
+      (_) => listener(),
+      onError: (Object _, StackTrace __) {},
+    );
+    return true;
   }
 
   @override
@@ -385,3 +429,9 @@ abstract class AbstractDefaultIcon extends AbstractMarkerIcon
     );
   }
 }
+
+final _contentHashes = Expando<int>('MarkerIconContentHash');
+
+/// The content hash of [bytes], computed once per list.
+int _contentHash(Uint8List bytes) =>
+    _contentHashes[bytes] ??= Object.hashAll(bytes);

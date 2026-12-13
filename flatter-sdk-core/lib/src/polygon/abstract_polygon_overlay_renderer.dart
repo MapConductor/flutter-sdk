@@ -2,22 +2,22 @@ import 'polygon.dart';
 import 'polygon_entity.dart';
 import 'polygon_overlay_renderer_interface.dart';
 
-abstract class AbstractPolygonOverlayRenderer<A>
-    extends PolygonOverlayRendererInterface<A> {
-  A? createPolygon(PolygonState state);
-  A? updatePolygonProperties(A? polygon, PolygonEntityInterface<A> current,
-      PolygonEntityInterface<A> prev);
-  void removePolygon(PolygonEntityInterface<A> entity);
+abstract class AbstractPolygonOverlayRenderer<ActualPolygon>
+    extends PolygonOverlayRendererInterface<ActualPolygon> {
+  ActualPolygon? createPolygon(PolygonState state);
+  ActualPolygon? updatePolygonProperties(ActualPolygon? polygon, PolygonEntityInterface<ActualPolygon> current,
+      PolygonEntityInterface<ActualPolygon> prev);
+  void removePolygon(PolygonEntityInterface<ActualPolygon> entity);
   @override
-  List<A?> onAdd(List<PolygonAddParams> data) =>
+  List<ActualPolygon?> onAdd(List<PolygonOverlayRendererInterfaceAddParamsInterface> data) =>
       [for (final item in data) createPolygon(item.state)];
   @override
-  List<A?> onChange(List<PolygonChangeParams<A>> data) => [
+  List<ActualPolygon?> onChange(List<PolygonOverlayRendererInterfaceChangeParamsInterface<ActualPolygon>> data) => [
         for (final item in data)
           updatePolygonProperties(item.prev.polygon, item.current, item.prev)
       ];
   @override
-  void onRemove(List<PolygonEntityInterface<A>> data) {
+  void onRemove(List<PolygonEntityInterface<ActualPolygon>> data) {
     for (final item in data) removePolygon(item);
   }
 

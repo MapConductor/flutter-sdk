@@ -207,20 +207,20 @@ final class PolygonTileDot extends TileShape {
   final double y;
 }
 
-TileShape simplifyPolygon(TilePolygon polygon, double scale) {
-  final bbox = polygon.bbox;
+TileShape simplifyPolygon(TilePolygon p, double scale) {
+  final bbox = p.bbox;
   final w = (bbox[2] - bbox[0]) * scale;
   final h = (bbox[3] - bbox[1]) * scale;
   final cx = (bbox[0] + bbox[2]) / 2 * scale;
   final cy = (bbox[1] + bbox[3]) / 2 * scale;
   if (w < 1 && h < 1)
     return PolygonTileDot(cx.floorToDouble(), cy.floorToDouble());
-  final outer = simplifyRing(polygon.rings.first, scale);
+  final outer = simplifyRing(p.rings.first, scale);
   if (outer == null)
     return PolygonTileDot(
         (cx + 0.5).floorToDouble(), (cy + 0.5).floorToDouble());
   final rings = [outer];
-  for (final ring in polygon.rings.skip(1)) {
+  for (final ring in p.rings.skip(1)) {
     final simplified = simplifyRing(ring, scale);
     if (simplified != null) rings.add(simplified);
   }

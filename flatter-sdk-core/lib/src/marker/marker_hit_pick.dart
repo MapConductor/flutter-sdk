@@ -3,15 +3,14 @@ import 'dart:math' as math;
 import '../features/geo_point.dart';
 import '../features/geo_rect_bounds.dart';
 import 'dart:ui' show Offset;
-import '../resource_provider.dart';
 import 'marker.dart';
 import 'marker_entity.dart';
 import 'marker_hit_test.dart';
 import 'marker_icon.dart';
 import 'marker_icon_extent.dart';
 
-class MarkerScreenRect {
-  const MarkerScreenRect({
+class MarkerHitPickScreenRect {
+  const MarkerHitPickScreenRect({
     required this.anchorScreen,
     required this.widthPx,
     required this.heightPx,
@@ -43,7 +42,7 @@ abstract final class MarkerHitPick {
   static const _maxEpsilonDeg = 1.0;
 
   static int? pickIndex(
-      Offset touch, List<MarkerScreenRect> rects, double tolerancePx) {
+      Offset touch, List<MarkerHitPickScreenRect> rects, double tolerancePx) {
     int? exact;
     int? near;
     var exactY = -double.infinity;
@@ -70,8 +69,12 @@ abstract final class MarkerHitPick {
 
   static GeoRectBounds? searchBounds(GeoPointInterface position,
       Offset touchScreen, Offset? Function(GeoPointInterface) project,
-      {double? density}) {
-    final scale = density ?? ResourceProvider.getDensity();
+      {double density = 1}) {
+    // Screen offsets from a Flutter MapViewHolder are logical pixels, which
+    // are already dp. android-sdk multiplies by the display density because
+    // its offsets are physical pixels; the same multiplication here would
+    // make the touch target devicePixelRatio times too large.
+    final scale = density;
     var epsilon = 1e-4;
     late double pxPerDegLat;
     late double pxPerDegLon;
@@ -115,7 +118,7 @@ abstract final class MarkerHitPick {
     List<E> candidates,
     Offset? Function(GeoPointInterface) project, {
     MarkerIconInterface? defaultIcon,
-    double? density,
+    double density = 1,
   }) =>
       pickBy(touchScreen, candidates, (entity) => entity.state, project,
           defaultIcon: defaultIcon, density: density);
@@ -126,11 +129,15 @@ abstract final class MarkerHitPick {
     MarkerState Function(T) stateOf,
     Offset? Function(GeoPointInterface) project, {
     MarkerIconInterface? defaultIcon,
-    double? density,
+    double density = 1,
   }) {
-    final scale = density ?? ResourceProvider.getDensity();
+    // Screen offsets from a Flutter MapViewHolder are logical pixels, which
+    // are already dp. android-sdk multiplies by the display density because
+    // its offsets are physical pixels; the same multiplication here would
+    // make the touch target devicePixelRatio times too large.
+    final scale = density;
     final projected = <T>[];
-    final rects = <MarkerScreenRect>[];
+    final rects = <MarkerHitPickScreenRect>[];
     for (final candidate in candidates) {
       final state = stateOf(candidate);
       final anchorScreen = project(state.position);
@@ -140,7 +147,7 @@ abstract final class MarkerHitPick {
       final extent =
           icon == null ? MarkerIconExtent.square : MarkerIconExtent.ratio(icon);
       projected.add(candidate);
-      rects.add(MarkerScreenRect(
+      rects.add(MarkerHitPickScreenRect(
         anchorScreen: anchorScreen,
         widthPx: size * extent.width,
         heightPx: size * extent.height,

@@ -25,14 +25,14 @@ class WebMercatorZoomAltitudeConverter extends AbstractZoomAltitudeConverter {
         AbstractZoomAltitudeConverter.MAX_ZOOM_LEVEL,
       );
 
-  double cosLatitudeFactor(double latitude) => math.max(
+  double cosLatitudeFactor(double latitudeDeg) => math.max(
         AbstractZoomAltitudeConverter.MIN_COS_LAT,
-        math.cos(_clamp(latitude, -85, 85) * math.pi / 180).abs(),
+        math.cos(_clamp(latitudeDeg, -85, 85) * math.pi / 180).abs(),
       );
 
-  double cosTiltFactor(double tilt) => math.max(
+  double cosTiltFactor(double tiltDeg) => math.max(
         AbstractZoomAltitudeConverter.MIN_COS_TILT,
-        math.cos(_clamp(tilt, 0, 90) * math.pi / 180),
+        math.cos(_clamp(tiltDeg, 0, 90) * math.pi / 180),
       );
 
   @override

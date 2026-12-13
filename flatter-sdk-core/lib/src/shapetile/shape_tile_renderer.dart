@@ -20,9 +20,10 @@ abstract class ShapeTilePainter<T extends Object, S extends Object> {
   double strokeWidth(T item);
   bool isVisible(T item);
   S simplify(T item, double scale);
-  int? subpixelSlot(
+  /// Pixel slot, -1 outside the tile, or -2 when the shape is not subpixel.
+  int subpixelSlot(
           T item, double scale, double originX, double originY, int tileSize) =>
-      null;
+      -2;
   bool record(GlShapeScene scene, T item, S shape, double originX,
       double originY, double r);
 }
@@ -120,7 +121,7 @@ class ShapeTileRenderer<T extends Object, S extends Object>
   }
 
   void setStorage(ShapeTileStorage<T> storage,
-      {void Function()? checkCancelled}) {
+      {void Function() checkCancelled = _neverCancelled}) {
     _install(storage, checkCancelled);
     _active = null;
     _cache.clear();
@@ -145,7 +146,7 @@ class ShapeTileRenderer<T extends Object, S extends Object>
       next.release();
       rethrow;
     }
-    _install(next, null);
+    _install(next, _neverCancelled);
     final pad = math.max(priorStroke, maxStroke) / 2 + 1;
     for (final key in _cache.keys.toList()) {
       final (z, x, y, _) = key;
@@ -166,15 +167,15 @@ class ShapeTileRenderer<T extends Object, S extends Object>
     }
   }
 
-  void _install(ShapeTileStorage<T> storage, void Function()? checkCancelled) {
+  void _install(ShapeTileStorage<T> storage, void Function() checkCancelled) {
     late final ShapeGridIndex index;
     try {
       var built = 0;
       index = ShapeGridIndex.build(storage.size, (i) {
-        if (built++ % 4096 == 0) checkCancelled?.call();
+        if (built++ % 4096 == 0) checkCancelled();
         return storage.bbox(i);
       }, order: storage.storageOrder);
-      checkCancelled?.call();
+      checkCancelled();
     } catch (_) {
       storage.release();
       rethrow;
@@ -237,7 +238,7 @@ class ShapeTileRenderer<T extends Object, S extends Object>
       if (item == null || !painter.isVisible(item)) return;
       final slot =
           painter.subpixelSlot(item, scale, originX, originY, tileSize);
-      if (slot != null) {
+      if (slot != -2) {
         if (slot < 0) return;
         final prior = lastDot[slot];
         if (prior != null) {
@@ -305,3 +306,5 @@ class ShapeTileRenderer<T extends Object, S extends Object>
         return bytes;
       });
 }
+
+void _neverCancelled() {}

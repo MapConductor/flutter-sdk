@@ -121,13 +121,14 @@ class MarkerGridIndex<ActualMarker> {
     final latFrom = MarkerGrid.latCell(sw.latitude, level);
     final latTo = MarkerGrid.latCell(ne.latitude, level);
     if (latTo < latFrom) return [];
-    final walk = MarkerGrid.columnWalk(sw.longitude, span, level);
+    final (walkStart, walkCount) =
+        MarkerGrid.columnWalk(sw.longitude, span, level);
     _rebuildIfNeeded();
     final found = <MarkerEntityInterface<ActualMarker>>[];
     for (var row = latFrom; row <= latTo; row++) {
-      for (var col = 0; col < walk.count; col++) {
+      for (var col = 0; col < walkCount; col++) {
         final key = MarkerGrid.morton(
-            row, MarkerGrid.wrap(walk.start + col, level), level);
+            row, MarkerGrid.wrap(walkStart + col, level), level);
         _forEachCell(key, level, (entity) {
           final position = entity.state.position;
           if (span == 360
@@ -151,15 +152,16 @@ class MarkerGridIndex<ActualMarker> {
     final span = MarkerGrid.eastwardSpan(sw.longitude, ne.longitude);
     final first = MarkerGrid.latCell(sw.latitude, level);
     final last = MarkerGrid.latCell(ne.latitude, level);
-    final walk = MarkerGrid.columnWalk(sw.longitude, span, level);
-    if ((last - first + 1) * walk.count > 262144) return null;
+    final (walkStart, walkCount) =
+        MarkerGrid.columnWalk(sw.longitude, span, level);
+    if ((last - first + 1) * walkCount > 262144) return null;
     final multiplier = math.pow(4, MarkerGrid.GRID_DEPTH - level).toInt();
     _rebuildIfNeeded();
     final found = <MarkerEntityInterface<ActualMarker>>[];
     for (var row = first; row <= last; row++) {
-      for (var col = 0; col < walk.count; col++) {
+      for (var col = 0; col < walkCount; col++) {
         final key = MarkerGrid.morton(
-            row, MarkerGrid.wrap(walk.start + col, level), level);
+            row, MarkerGrid.wrap(walkStart + col, level), level);
         final at = _lowerBound((key + 1) * multiplier) - 1;
         if (at >= 0 && _ordered[at].key >= key * multiplier) {
           found.add(_ordered[at].entity);

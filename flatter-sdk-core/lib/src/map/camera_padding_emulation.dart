@@ -15,7 +15,7 @@ abstract final class CameraPaddingEmulation {
     required double? fov,
     required double viewportHeight,
   }) {
-    if (_isZero(camera.paddings)) return camera;
+    if (camera.paddings.isZero()) return camera;
     final center = centerForTarget(
       target: camera.position,
       zoom: camera.zoom,
@@ -35,7 +35,7 @@ abstract final class CameraPaddingEmulation {
     required double viewportHeight,
   }) {
     final effective = paddings ?? MapPaddings.Zeros;
-    if (_isZero(effective))
+    if (effective.isZero())
       return camera.copy(paddings: MapPaddings.Zeros, fov: fov);
     final target = targetForCenter(
       center: camera.position,
@@ -49,8 +49,6 @@ abstract final class CameraPaddingEmulation {
     return camera.copy(position: target, paddings: effective, fov: fov);
   }
 
-  static bool _isZero(MapPaddingsInterface? p) =>
-      p == null || (p.top == 0 && p.left == 0 && p.bottom == 0 && p.right == 0);
 
   static GeoPoint centerForTarget({
     required GeoPointInterface target,
@@ -72,7 +70,8 @@ abstract final class CameraPaddingEmulation {
         viewportHeight: viewportHeight,
       );
       if (offset == null) return GeoPoint.from(target);
-      center = _move(target, -offset.forward, -offset.right, heading);
+      final (forward, right) = offset;
+      center = _move(target, -forward, -right, heading);
     }
     return center;
   }
@@ -95,10 +94,14 @@ abstract final class CameraPaddingEmulation {
       viewportHeight: viewportHeight,
     );
     if (offset == null) return GeoPoint.from(center);
-    return _move(center, offset.forward, offset.right, heading);
+    final (forward, right) = offset;
+    return _move(center, forward, right, heading);
   }
 
-  static ({double forward, double right})? groundOffset({
+  /// The offset from the screen centre to the padding centre, as ground
+  /// (forward, right) metres. Forward is the camera heading. Null when there
+  /// is no offset.
+  static (double, double)? groundOffset({
     required MapPaddingsInterface? paddings,
     required double zoom,
     required double latitude,
@@ -116,13 +119,10 @@ abstract final class CameraPaddingEmulation {
             math.pow(2, zoom);
     final t = toRadians(math.max(0, math.min(_maxRayAngleDeg, tilt)));
     if (fov == null || t == 0 || viewportHeight <= 0) {
-      return (forward: -dy * metersPerDp, right: dx * metersPerDp);
+      return (-dy * metersPerDp, dx * metersPerDp);
     }
     if (fov <= 0) {
-      return (
-        forward: -dy * metersPerDp / math.max(math.cos(t), 0.05),
-        right: dx * metersPerDp
-      );
+      return (-dy * metersPerDp / math.max(math.cos(t), 0.05), dx * metersPerDp);
     }
     final f = viewportHeight / 2 / math.tan(toRadians(fov) / 2);
     final distance = f * metersPerDp;
@@ -131,7 +131,7 @@ abstract final class CameraPaddingEmulation {
     final ray = math.min(t - alpha, toRadians(_maxRayAngleDeg));
     final back = distance * math.sin(t) - height * math.tan(ray);
     final depth = height / math.cos(ray) * math.cos(alpha);
-    return (forward: -back, right: dx * depth / f);
+    return (-back, dx * depth / f);
   }
 
   static GeoPoint _move(
@@ -142,5 +142,13 @@ abstract final class CameraPaddingEmulation {
         origin: origin,
         distance: distance,
         heading: heading + toDegrees(math.atan2(right, forward)));
+  }
+}
+
+extension _IsZero on MapPaddingsInterface? {
+  bool isZero() {
+    final self = this;
+    return self == null ||
+        (self.top == 0 && self.left == 0 && self.bottom == 0 && self.right == 0);
   }
 }

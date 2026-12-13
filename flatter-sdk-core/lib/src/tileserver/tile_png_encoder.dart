@@ -5,8 +5,11 @@ import 'scratch_pool.dart';
 import 'tile_png_deflate_store.dart'
     if (dart.library.io) 'tile_png_deflate_io.dart' as platform;
 
-Uint8List encodeTilePng(int width, int height, Uint8List rgba) =>
-    TilePngEncoder.encode(rgba, width, height, premultiplied: false);
+Uint8List encodeTilePng(int width, int height, Uint8List rgba) {
+  final png = TilePngEncoder.encode(rgba, width, height, false);
+  if (png == null) throw ArgumentError('Invalid RGBA dimensions');
+  return png;
+}
 
 abstract final class TilePngEncoder {
   static Uint8List transparent(int size) =>
@@ -27,12 +30,15 @@ abstract final class TilePngEncoder {
 
   static final _scanlines = ScratchPool<Uint8List>();
 
-  static Uint8List encode(Uint8List rgba, int width, int height,
-      {required bool premultiplied}) {
+  /// Encodes RGBA8 pixels. Set [premultiplied] when the colour channels are
+  /// scaled by alpha: PNG stores straight alpha. Null when the dimensions do
+  /// not fit [buffer]. [buffer] itself is left unchanged.
+  static Uint8List? encode(
+      Uint8List buffer, int width, int height, bool premultiplied) {
     final stride = width * 4;
-    if (width <= 0 || height <= 0 || rgba.length != stride * height) {
-      throw ArgumentError('Invalid RGBA dimensions');
-    }
+    if (width <= 0 || height <= 0) return null;
+    if (buffer.length < stride * height) return null;
+    final rgba = buffer;
     final length = (stride + 1) * height;
     final scanlines =
         _scanlines.acquire((b) => b.length == length) ?? Uint8List(length);

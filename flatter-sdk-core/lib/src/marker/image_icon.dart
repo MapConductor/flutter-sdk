@@ -45,11 +45,68 @@ class ImageIcon extends AbstractDefaultIcon
     super.pixelRatio,
   }) : super(square: true, anchor: anchor, infoAnchor: infoAnchor);
 
+  /// The image source and whether a URL image has arrived.
+  Object _drawableIdentity() => (
+    asset,
+    image == null ? null : _contentHash(image!),
+    imageUrl,
+    _remote != null,
+  );
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other.runtimeType != runtimeType) return false;
+    other as ImageIcon;
+    return _drawableIdentity() == other._drawableIdentity() &&
+        iconSize == other.iconSize &&
+        scale == other.scale &&
+        requestedAnchor == other.requestedAnchor &&
+        requestedInfoAnchor == other.requestedInfoAnchor &&
+        debug == other.debug &&
+        label == other.label &&
+        labelTextColor == other.labelTextColor &&
+        labelTextSize == other.labelTextSize &&
+        labelTypeFace == other.labelTypeFace &&
+        labelStrokeColor == other.labelStrokeColor &&
+        labelPosition == other.labelPosition &&
+        labelWritingMode == other.labelWritingMode &&
+        pixelRatio == other.pixelRatio;
+  }
+
+  /// The appearance without the label: the body image is shared across
+  /// labels.
+  int _bodyHashCode() => Object.hash(
+    _drawableIdentity(),
+    iconSize,
+    scale,
+    requestedAnchor,
+    requestedInfoAnchor,
+    debug,
+  );
+
+  @override
+  int get hashCode => Object.hash(
+    _bodyHashCode(),
+    label,
+    labelTextColor,
+    labelTextSize,
+    labelTypeFace,
+    labelStrokeColor,
+    labelPosition,
+    labelWritingMode,
+    pixelRatio,
+  );
+
   ImageIcon copy({
     Uint8List? image,
     String? imageUrl,
     String? asset,
+    double? iconSize,
     double? scale,
+    Offset? anchor,
+    Offset? infoAnchor,
+    bool? debug,
     Object? label = _omitted,
     ui.Color? labelTextColor,
     double? labelTextSize,
@@ -57,10 +114,6 @@ class ImageIcon extends AbstractDefaultIcon
     ui.Color? labelStrokeColor,
     String? labelPosition,
     String? labelWritingMode,
-    Offset? anchor,
-    Offset? infoAnchor,
-    double? iconSize,
-    bool? debug,
     double? pixelRatio,
   }) {
     final replaceSource = image != null || asset != null || imageUrl != null;

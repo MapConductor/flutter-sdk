@@ -50,24 +50,24 @@ sealed class StyleMutation {
         .toList();
   }
 
-  static StyleMutation? _parse(Map<String, dynamic> entry) {
-    final layerId = entry['layerId']?.toString() ?? '';
+  static StyleMutation? _parse(Map<String, dynamic> obj) {
+    final layerId = obj['layerId']?.toString() ?? '';
     if (layerId.isEmpty) return null;
-    return switch (entry['op']) {
-      'setPaint' => SetPaint(layerId, entry['key']?.toString() ?? '',
-          jsonTextOf(entry['value']), jsonTextOf(entry['previous'])),
-      'setLayout' => SetLayout(layerId, entry['key']?.toString() ?? '',
-          jsonTextOf(entry['value']), jsonTextOf(entry['previous'])),
+    return switch (obj['op']) {
+      'setPaint' => SetPaint(layerId, obj['key']?.toString() ?? '',
+          jsonTextOf(obj['value']), jsonTextOf(obj['previous'])),
+      'setLayout' => SetLayout(layerId, obj['key']?.toString() ?? '',
+          jsonTextOf(obj['value']), jsonTextOf(obj['previous'])),
       'setFilter' => SetFilter(
-          layerId, jsonTextOf(entry['value']), jsonTextOf(entry['previous'])),
+          layerId, jsonTextOf(obj['value']), jsonTextOf(obj['previous'])),
       'setZoomRange' => SetZoomRange(
           layerId,
-          _readZoom(entry['minZoom']),
-          _readZoom(entry['maxZoom']),
-          _readZoom(entry['previousMinZoom']),
-          _readZoom(entry['previousMaxZoom'])),
-      'addLayer' when entry['layer'] is Map => AddLayer(
-          layerId, jsonTextOf(entry['layer']), _nonEmpty(entry['beforeId'])),
+          _readZoom(obj['minZoom']),
+          _readZoom(obj['maxZoom']),
+          _readZoom(obj['previousMinZoom']),
+          _readZoom(obj['previousMaxZoom'])),
+      'addLayer' when obj['layer'] is Map => AddLayer(
+          layerId, jsonTextOf(obj['layer']), _nonEmpty(obj['beforeId'])),
       'removeLayer' => RemoveLayer(layerId),
       _ => null,
     };

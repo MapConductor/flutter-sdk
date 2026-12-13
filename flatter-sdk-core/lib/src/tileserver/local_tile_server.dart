@@ -58,8 +58,17 @@ class LocalTileServer {
       {bool forceNoStoreCache = false}) async {
     final binding = await transport.LocalTileServerTransport.bind();
     final server = LocalTileServer._(binding, forceNoStoreCache);
-    binding.listen(server._resolve);
+    server.start();
     return server;
+  }
+
+  bool _started = false;
+
+  /// Starts accepting requests. A stopped server cannot be restarted.
+  void start() {
+    if (_started) return;
+    _started = true;
+    _transport.listen(_resolve);
   }
 
   String get baseUrl => _transport.baseUrl;
@@ -115,12 +124,12 @@ class LocalTileServer {
       '${urlTemplate(routeId, tileSize)}?v=${Uri.encodeQueryComponent(cacheKey)}';
 
   Future<Uint8List?> renderLocalTile(String url,
-      {bool Function()? isCancelled}) async {
+      {bool Function() isCancelled = _notCancelled}) async {
     if (!url.startsWith('$baseUrl/')) return null;
     final uri = Uri.tryParse(url);
     if (uri == null) return null;
     final result = await _resolveTile(
-        uri.pathSegments, () => isCancelled?.call() ?? false);
+        uri.pathSegments, isCancelled);
     return result.bytes;
   }
 
@@ -271,3 +280,5 @@ class _PermitPool {
     _pending.clear();
   }
 }
+
+bool _notCancelled() => false;

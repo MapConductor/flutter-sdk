@@ -1,4 +1,5 @@
 import 'package:flatter_sdk_core/flatter_sdk_core.dart';
+import '../maplibre_map_view_holder.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../maplibre_shape_overlay_renderer.dart' show MapLibreActualGroundImage;
@@ -7,8 +8,9 @@ import '../maplibre_overlay_stacking.dart';
 
 class MapLibreGroundImageOverlayRenderer
     extends AbstractGroundImageOverlayRenderer<MapLibreActualGroundImage> {
-  MapLibreGroundImageOverlayRenderer(this.map);
-  final ml.MapLibreMapController map;
+  MapLibreGroundImageOverlayRenderer({required this.holder});
+  final MapLibreMapViewHolderInterface holder;
+  ml.MapLibreMapController get map => holder.map;
   final _images = <String, GroundImageState>{};
   final _mounted = <String, MapLibreGroundImageHandle>{};
   final _dirty = <String>{};
@@ -19,13 +21,13 @@ class MapLibreGroundImageOverlayRenderer
   }
 
   @override
-  MapLibreActualGroundImage updateGroundImageProperties(
+  MapLibreActualGroundImage? updateGroundImageProperties(
     MapLibreActualGroundImage groundImage,
     GroundImageEntityInterface<MapLibreActualGroundImage> current,
     GroundImageEntityInterface<MapLibreActualGroundImage> prev,
   ) => createGroundImage(current.state);
   @override
-  MapLibreActualGroundImage createGroundImage(GroundImageState state) {
+  MapLibreActualGroundImage? createGroundImage(GroundImageState state) {
     _images[state.id] = state;
     _dirty.add(state.id);
     return state.id;

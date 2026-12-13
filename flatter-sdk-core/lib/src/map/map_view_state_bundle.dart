@@ -60,14 +60,14 @@ abstract final class MapViewStateBundle {
         if (rule.maxZoom != null) 'maxZoom': rule.maxZoom,
         if (rule.bounds != null) 'bounds': _boundsToBundle(rule.bounds!)
       };
-  static AttributionRule? _attributionRuleFromBundle(Bundle data) {
-    final text = data['attribution'] ?? data['text'];
-    if (text is! String) return null;
+  static AttributionRule? _attributionRuleFromBundle(Bundle? bundle) {
+    final text = bundle?['attribution'] ?? bundle?['text'];
+    if (bundle == null || text is! String) return null;
     return AttributionRule(
         attribution: text,
-        minZoom: (data['minZoom'] ?? data['min']) as int?,
-        maxZoom: (data['maxZoom'] ?? data['max']) as int?,
-        bounds: _boundsFromBundle(data['bounds']));
+        minZoom: (bundle['minZoom'] ?? bundle['min']) as int?,
+        maxZoom: (bundle['maxZoom'] ?? bundle['max']) as int?,
+        bounds: _boundsFromBundle(bundle['bounds']));
   }
 
   static Bundle _boundsToBundle(GeoRectBounds bounds) => {
@@ -88,10 +88,10 @@ abstract final class MapViewStateBundle {
         northEast: _pointFromBundle(data['northEast']));
   }
 
-  static Bundle _pointToBundle(GeoPointInterface p) => {
-        'latitude': p.latitude,
-        'longitude': p.longitude,
-        'altitude': p.altitude ?? 0.0
+  static Bundle _pointToBundle(GeoPointInterface point) => {
+        'latitude': point.latitude,
+        'longitude': point.longitude,
+        'altitude': point.altitude ?? 0.0
       };
   static GeoPoint? _pointFromBundle(Object? value) {
     if (value == null) return null;

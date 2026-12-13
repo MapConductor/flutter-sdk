@@ -80,12 +80,13 @@ abstract class _CustomIcon extends BitmapMarkerIcon
   late final Future<MarkerIconInterface> ready;
   Future<BitmapIcon> draw();
   @override
-  void whenImageLoaded(void Function() listener) {
-    if (_result == null)
-      ready.then<void>(
-        (_) => listener(),
-        onError: (Object _, StackTrace __) {},
-      );
+  bool whenImageLoaded(void Function() listener) {
+    if (_result != null) return false;
+    ready.then<void>(
+      (_) => listener(),
+      onError: (Object _, StackTrace __) {},
+    );
+    return true;
   }
 }
 

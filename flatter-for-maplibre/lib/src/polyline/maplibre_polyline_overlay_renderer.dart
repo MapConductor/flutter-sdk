@@ -29,11 +29,20 @@ class MapLibrePolylineOverlayRenderer
       );
 
   @override
-  MapLibreActualPolyline? updatePolylineProperties(
+  MapLibreActualPolyline updatePolylineProperties(
     MapLibreActualPolyline? polyline,
     PolylineEntityInterface<MapLibreActualPolyline> current,
     PolylineEntityInterface<MapLibreActualPolyline> prev,
-  ) => createPolyline(current.state);
+  ) =>
+      // Recreate features to apply updated properties
+      createMapLibreLines(
+        id: current.state.id,
+        points: current.state.points,
+        geodesic: current.state.geodesic,
+        strokeColor: current.state.strokeColor,
+        strokeWidth: current.state.strokeWidth,
+        zIndex: _resolveZIndex(current.state),
+      );
 
   @override
   void removePolyline(PolylineEntityInterface<MapLibreActualPolyline> entity) {

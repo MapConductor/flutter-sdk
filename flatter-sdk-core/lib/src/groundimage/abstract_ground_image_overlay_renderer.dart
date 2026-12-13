@@ -2,25 +2,25 @@ import 'ground_image.dart';
 import 'ground_image_entity.dart';
 import 'ground_image_overlay_renderer_interface.dart';
 
-abstract class AbstractGroundImageOverlayRenderer<A>
-    extends GroundImageOverlayRendererInterface<A> {
-  A? createGroundImage(GroundImageState state);
-  A? updateGroundImageProperties(
-      A groundImage,
-      GroundImageEntityInterface<A> current,
-      GroundImageEntityInterface<A> prev);
-  void removeGroundImage(GroundImageEntityInterface<A> entity);
+abstract class AbstractGroundImageOverlayRenderer<ActualGroundImage>
+    extends GroundImageOverlayRendererInterface<ActualGroundImage> {
+  ActualGroundImage? createGroundImage(GroundImageState state);
+  ActualGroundImage? updateGroundImageProperties(
+      ActualGroundImage groundImage,
+      GroundImageEntityInterface<ActualGroundImage> current,
+      GroundImageEntityInterface<ActualGroundImage> prev);
+  void removeGroundImage(GroundImageEntityInterface<ActualGroundImage> entity);
   @override
-  List<A?> onAdd(List<GroundImageAddParams> data) =>
+  List<ActualGroundImage?> onAdd(List<GroundImageOverlayRendererInterfaceAddParamsInterface> data) =>
       [for (final item in data) createGroundImage(item.state)];
   @override
-  List<A?> onChange(List<GroundImageChangeParams<A>> data) => [
+  List<ActualGroundImage?> onChange(List<GroundImageOverlayRendererInterfaceChangeParamsInterface<ActualGroundImage>> data) => [
         for (final item in data)
           updateGroundImageProperties(
               item.prev.groundImage, item.current, item.prev)
       ];
   @override
-  void onRemove(List<GroundImageEntityInterface<A>> data) {
+  void onRemove(List<GroundImageEntityInterface<ActualGroundImage>> data) {
     for (final item in data) removeGroundImage(item);
   }
 

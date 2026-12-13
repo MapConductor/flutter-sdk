@@ -19,6 +19,10 @@ class DrawableDefaultIcon extends AbstractDefaultIcon {
     super.pixelRatio,
   }) : super(asset: asset);
 
+  /// The drawable is identified by its asset name.
+  @override
+  Object getUniqueProperties() => asset!;
+
   DrawableDefaultIcon copy({
     String? asset,
     ui.Color? strokeColor,
@@ -30,8 +34,6 @@ class DrawableDefaultIcon extends AbstractDefaultIcon {
     String? labelTypeFace,
     ui.Color? labelStrokeColor,
     String? labelPosition,
-    String? labelWritingMode,
-    Offset? infoAnchor,
     double? iconSize,
     bool? debug,
     double? pixelRatio,
@@ -47,8 +49,8 @@ class DrawableDefaultIcon extends AbstractDefaultIcon {
       labelTypeFace: labelTypeFace ?? this.labelTypeFace,
       labelStrokeColor: labelStrokeColor ?? this.labelStrokeColor,
       labelPosition: labelPosition ?? this.labelPosition,
-      labelWritingMode: labelWritingMode ?? this.labelWritingMode,
-      infoAnchor: infoAnchor ?? requestedInfoAnchor,
+      labelWritingMode: labelWritingMode,
+      infoAnchor: requestedInfoAnchor,
       iconSize: iconSize ?? this.iconSize,
       debug: debug ?? this.debug,
       pixelRatio: pixelRatio ?? this.pixelRatio,

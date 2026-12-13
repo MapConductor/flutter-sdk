@@ -2,7 +2,7 @@ import 'package:flatter_sdk_core/flatter_sdk_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  MarkerViewportMode decide(MarkerViewportMode mode, int count,
+  MarkerViewportSwitchMode decide(MarkerViewportSwitchMode mode, int count,
           {double zoom = 16, MarkerViewportPolicy? policy}) =>
       MarkerViewportSwitch.decide(
           current: mode,
@@ -11,19 +11,19 @@ void main() {
           nearCount: count);
 
   test('tile mode promotes at the inclusive native limit', () {
-    expect(decide(MarkerViewportMode.Tile, 0), MarkerViewportMode.Native);
-    expect(decide(MarkerViewportMode.Tile, 500), MarkerViewportMode.Native);
-    expect(decide(MarkerViewportMode.Tile, 501), MarkerViewportMode.Tile);
+    expect(decide(MarkerViewportSwitchMode.Tile, 0), MarkerViewportSwitchMode.Native);
+    expect(decide(MarkerViewportSwitchMode.Tile, 500), MarkerViewportSwitchMode.Native);
+    expect(decide(MarkerViewportSwitchMode.Tile, 501), MarkerViewportSwitchMode.Tile);
   });
 
   test('native mode demotes at the inclusive tile limit', () {
-    expect(decide(MarkerViewportMode.Native, 599), MarkerViewportMode.Native);
-    expect(decide(MarkerViewportMode.Native, 600), MarkerViewportMode.Tile);
+    expect(decide(MarkerViewportSwitchMode.Native, 599), MarkerViewportSwitchMode.Native);
+    expect(decide(MarkerViewportSwitchMode.Native, 600), MarkerViewportSwitchMode.Tile);
   });
 
   test('hysteresis preserves the mode between thresholds', () {
     for (var count = 501; count <= 599; count++) {
-      for (final mode in MarkerViewportMode.values) {
+      for (final mode in MarkerViewportSwitchMode.values) {
         expect(decide(mode, count), mode, reason: 'count=$count');
       }
     }
@@ -31,14 +31,14 @@ void main() {
 
   test('minimum zoom and disabled policy force tiles', () {
     final policy = MarkerViewportPolicy(minZoom: 12);
-    for (final mode in MarkerViewportMode.values) {
+    for (final mode in MarkerViewportSwitchMode.values) {
       expect(
-          decide(mode, 0, zoom: 11.9, policy: policy), MarkerViewportMode.Tile);
+          decide(mode, 0, zoom: 11.9, policy: policy), MarkerViewportSwitchMode.Tile);
       expect(decide(mode, 0, policy: MarkerViewportPolicy.Disabled),
-          MarkerViewportMode.Tile);
+          MarkerViewportSwitchMode.Tile);
     }
-    expect(decide(MarkerViewportMode.Tile, 0, zoom: 12, policy: policy),
-        MarkerViewportMode.Native);
+    expect(decide(MarkerViewportSwitchMode.Tile, 0, zoom: 12, policy: policy),
+        MarkerViewportSwitchMode.Native);
     expect(MarkerTilingOptions.Default.viewport.enabled, isFalse);
   });
 

@@ -10,10 +10,10 @@ class ScratchPool<T extends Object> {
   final int capacity;
   final _items = <T>[];
   int get size => _items.length;
-  T? acquire([bool Function(T)? accept]) {
+  T? acquire([bool Function(T) accept = _acceptAll]) {
     while (_items.isNotEmpty) {
       final item = _items.removeLast();
-      if (accept == null || accept(item)) return item;
+      if (accept(item)) return item;
     }
     return null;
   }
@@ -24,3 +24,5 @@ class ScratchPool<T extends Object> {
     return true;
   }
 }
+
+bool _acceptAll(Object _) => true;

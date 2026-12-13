@@ -46,13 +46,20 @@ abstract final class MapDriverConformance {
     }
   }
 
-  static void checkOverlaySlots(Iterable<Object> controllers,
-      {Set<OverlayKind>? expected}) {
+  static void checkOverlaySlots(List<Object> controllers,
+      {Set<OverlayKind> expected = const {
+        OverlayKind.Marker,
+        OverlayKind.Circle,
+        OverlayKind.GroundImage,
+        OverlayKind.Polyline,
+        OverlayKind.Polygon,
+        OverlayKind.RasterLayer,
+      }}) {
     final kinds = controllers
         .whereType<SlottedOverlayController<Object?, Object?>>()
         .map((c) => c.kind)
         .toSet();
-    final missing = (expected ?? OverlayKind.values.toSet()).difference(kinds);
+    final missing = expected.difference(kinds);
     if (missing.isNotEmpty)
       throw ViolationException('Missing overlay slots: $missing');
   }

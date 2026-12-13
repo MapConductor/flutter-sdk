@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'raster_layer.dart';
 import 'raster_layer_source.dart';
 
@@ -74,4 +76,32 @@ class RasterHeaderRuleSet {
     }
     return result;
   }
+
+  /// The shared way for a provider that cannot send headers to say so rather
+  /// than ignore them silently. [supportsUserAgent] is true for a provider
+  /// that can send `userAgent` only.
+  static void warnUnsupported(String provider, RasterLayerState state,
+      [bool supportsUserAgent = false]) {
+    final ignored = <String>[];
+    if (!supportsUserAgent) {
+      final ua = state.userAgent.trim();
+      if (ua.isNotEmpty && ua != RasterLayerState.DEFAULT_USER_AGENT) {
+        ignored.add('userAgent');
+      }
+    }
+    if (state.extraHeaders?.isNotEmpty ?? false) ignored.add('extraHeaders');
+    if (ignored.isEmpty) return;
+
+    // Not again for the same layer: the update path runs often.
+    final key = '$provider|${state.id}|${ignored.join(',')}';
+    if (!_warnedKeys.add(key)) return;
+
+    developer.log(
+        '$provider RasterLayer: ${ignored.join(' / ')} is not supported '
+        'and will be ignored. id=${state.id}',
+        name: 'MapConductor',
+        level: 900);
+  }
+
+  static final _warnedKeys = <String>{};
 }

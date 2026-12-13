@@ -16,8 +16,15 @@ import 'marker/maplibre_marker_overlay_renderer.dart';
 import 'marker/maplibre_marker_controller.dart';
 import 'maplibre_overlay_stacking.dart';
 import 'raster/maplibre_raster_layer_overlay_renderer.dart';
-import 'raster/maplibre_raster_layer_controller.dart';
 import 'maplibre_shape_overlay_renderer.dart';
+import 'maplibre_map_view.dart'
+    show
+        getMarkerController,
+        getPolylineController,
+        getPolygonController,
+        getCircleController,
+        getRasterLayerController,
+        getGroundImageController;
 
 export 'marker/maplibre_marker_controller.dart';
 
@@ -52,6 +59,7 @@ abstract class _MapLibreControllerBase extends BaseMapViewController
   late final MapLibrePolygonCompositeRenderer _polygons;
   late final MapLibrePolylineOverlayRenderer _lines;
   late final MapLibreGroundImageOverlayRenderer _ground;
+  late final MapLibreGroundImageController _groundController;
   late final MapLibreRasterLayerOverlayRenderer _rasters;
   late final MapLibrePolygonController _polygonController;
   final Set<int> _polygonZLayers = {};
@@ -70,6 +78,41 @@ class MapLibreViewController extends _MapLibreControllerBase
   Future<MapCameraPosition?> sendInitialCameraUpdate() {
     notifyMapInitialized();
     return syncCamera(idle: true);
+  }
+
+  @override
+  void moveCamera(MapCameraPosition position) =>
+      unawaited(handleMoveCamera(position));
+
+  @override
+  void animateCamera(MapCameraPosition position, int duration) =>
+      unawaited(handleAnimateCamera(position, duration));
+
+  @override
+  void fitBounds(GeoRectBounds bounds, int padding) =>
+      unawaited(handleFitBounds(bounds, padding));
+
+  @override
+  void setCameraRestriction(CameraRestriction? restriction) =>
+      handleCameraRestriction(restriction);
+
+  @override
+  void setMapDesignTypeChangeListener(
+    MapLibreDesignTypeChangeHandler listener,
+  ) {
+    _designListener = listener;
+  }
+
+  @override
+  void setMapDesignType(MapLibreMapDesignTypeInterface value) {
+    if (_disposed) return;
+    final apply = onDesignRequested;
+    if (apply != null) {
+      apply(value);
+    } else {
+      unawaited(map.setStyle(value.styleJsonURL));
+    }
+    _designListener?.call(value);
   }
 
   @override
@@ -96,82 +139,33 @@ class MapLibreViewController extends _MapLibreControllerBase
          onCameraRestriction,
          onDesignRequested,
        ) {
-    // Source and layer ids as android-sdk's MapLibreMapView get*Controller.
-    _markerRenderer = MapLibreMarkerOverlayRenderer(
-      holder: holder,
-      markerManager: MarkerManager<MapLibreActualMarker>.defaultManager(),
-      markerLayer: MarkerLayer(
-        sourceId: 'markers-source',
-        layerId: 'markers-layer',
-      ),
-      dragLayer: MarkerDragLayer(
-        sourceId: 'marker-drag-source',
-        layerId: 'marker-drag-layer',
-      ),
+    markers = getMarkerController(
+      holder,
+      markerTiling,
+      defaultMarkerIcon: defaultMarkerIcon,
+      tileServer: tileServer,
     );
-    _lines = MapLibrePolylineOverlayRenderer(
-      layer: MapLibrePolylineLayer(
-        sourceId: 'polyline-source',
-        layerId: 'polyline-layer',
-      ),
-      polylineManager: PolylineManager<MapLibreActualPolyline>(),
-      holder: holder,
-    );
-    _polygons = MapLibrePolygonCompositeRenderer(
-      fill: MapLibrePolygonOverlayRenderer(
-        layer: MapLibrePolygonLayer(
-          sourceId: 'polygon-fill-source',
-          layerId: 'polygon-fill-layer',
-        ),
-        polygonManager: PolygonManager<MapLibreActualPolygon>(),
-        holder: holder,
-      ),
-      outline: MapLibrePolylineOverlayRenderer(
-        layer: MapLibrePolylineLayer(
-          sourceId: 'polygon-outline-source',
-          layerId: 'polygon-outline-layer',
-        ),
-        polylineManager: PolylineManager<MapLibreActualPolyline>(),
-        holder: holder,
-      ),
-    );
-    _circles = MapLibreCircleOverlayRenderer(
-      layer: MapLibreCircleLayer(
-        sourceId: 'circle-source',
-        layerId: 'circle-layer',
-      ),
-      circleManager: CircleManager<MapLibreActualCircle>(),
-      holder: holder,
-    );
-    _ground = MapLibreGroundImageOverlayRenderer(map);
-    _rasters = MapLibreRasterLayerOverlayRenderer(holder);
-    final circles = MapLibreCircleController(renderer: _circles);
-    final polygons = _polygonController = MapLibrePolygonController(
-      renderer: _polygons,
-    );
-    final lines = MapLibrePolylineController(renderer: _lines);
-    final ground = MapLibreGroundImageController(renderer: _ground);
-    final rasters = MapLibreRasterLayerController(renderer: _rasters);
-    final markerTiles = tileServer == null
-        ? null
-        : MarkerTileSet(
-            server: tileServer,
-            defaultIcon: defaultMarkerIcon,
-            options: markerTiling,
-            onRasterLayerUpdate: (layer) async {
-              if (_disposed) return;
-              if (layer == null) {
-                await unmountRasterLayer('marker-tiles');
-              } else {
-                await mountRasterLayer(layer);
-              }
-            },
-          );
-    markers = MapLibreMarkerController(
-      markerManager: _markerRenderer.markerManager,
-      renderer: _markerRenderer,
-      defaultIcon: defaultMarkerIcon,
-      markerTileSet: markerTiles,
+    _markerRenderer = markers.renderer as MapLibreMarkerOverlayRenderer;
+    final lines = getPolylineController(holder);
+    _lines = lines.renderer;
+    final polygons = _polygonController = getPolygonController(holder);
+    _polygons = polygons.renderer;
+    final circles = getCircleController(holder);
+    _circles = circles.renderer;
+    final ground = getGroundImageController(holder);
+    _ground = ground.renderer;
+    _groundController = ground;
+    final rasters = getRasterLayerController(holder);
+    _rasters = rasters.renderer;
+    markers.setRasterLayerCallback(
+      MarkerTileRasterLayerCallback((layer) async {
+        if (_disposed) return;
+        if (layer == null) {
+          await unmountRasterLayer('marker-tiles');
+        } else {
+          await mountRasterLayer(layer);
+        }
+      }),
     );
     if (tileServer != null) {
       circles.tiler = CircleTiler(server: tileServer, options: circleTiling)

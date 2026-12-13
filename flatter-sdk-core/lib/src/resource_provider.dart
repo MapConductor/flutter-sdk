@@ -45,7 +45,7 @@ abstract final class ResourceProvider {
   static double dpToPxForBitmap(num dp) => dpToPx(dp);
   static double getFontScale() => _metrics.fontScale;
   static double getEffectiveScaledDensity() => _metrics.scaledDensity;
-  static double pxToSp(num px) => px / getEffectiveScaledDensity();
+  static double pxToSp(double px) => px / getEffectiveScaledDensity();
   static double spToPx(num sp) =>
       dpToPx(_metrics.scaleText?.call(sp.toDouble()) ?? sp * getFontScale());
   static int getOptimalTileSize() => getDensity() >= 2 ? 512 : 256;

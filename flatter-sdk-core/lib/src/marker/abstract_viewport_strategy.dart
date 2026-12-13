@@ -47,8 +47,8 @@ abstract class AbstractViewportStrategy<ActualMarker>
       GeoRectBounds viewport,
       MarkerOverlayRendererInterface<ActualMarker> renderer) async {
     final removals = <String, MarkerEntityInterface<ActualMarker>>{};
-    final additions = <MarkerAddParams>[];
-    final changes = <MarkerChangeParams<ActualMarker>>[];
+    final additions = <MarkerOverlayRendererInterfaceAddParamsInterface>[];
+    final changes = <MarkerOverlayRendererInterfaceChangeParamsInterface<ActualMarker>>[];
     final unchanged = <MarkerEntityInterface<ActualMarker>>[];
     for (final id in removed) {
       final entity = markerManager.getEntity(id);
@@ -62,7 +62,7 @@ abstract class AbstractViewportStrategy<ActualMarker>
         unchanged.add(MarkerEntity(marker: null, state: state));
       } else if (marker == null) {
         additions
-            .add(MarkerAddParams(state: state, bitmapIcon: _iconOf(state)));
+            .add(MarkerOverlayRendererInterfaceAddParamsInterface(state: state, bitmapIcon: _iconOf(state)));
       } else {
         final current = MarkerEntity(
             marker: marker,
@@ -74,7 +74,7 @@ abstract class AbstractViewportStrategy<ActualMarker>
             previous.iconRevision == current.iconRevision) {
           unchanged.add(current);
         } else {
-          changes.add(MarkerChangeParams(
+          changes.add(MarkerOverlayRendererInterfaceChangeParamsInterface(
               current: current, prev: previous, bitmapIcon: _iconOf(state)));
         }
       }

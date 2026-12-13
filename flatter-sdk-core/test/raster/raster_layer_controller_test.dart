@@ -5,14 +5,14 @@ class _Renderer extends RasterLayerOverlayRendererInterface<String> {
   final events = <String>[];
 
   @override
-  List<String?> onAdd(List<RasterLayerAddParams> data) {
+  List<String?> onAdd(List<RasterLayerOverlayRendererInterfaceAddParamsInterface> data) {
     events.addAll(
         data.map((params) => 'add:${params.state.id}:${params.state.opacity}'));
     return data.map((params) => params.state.id).toList();
   }
 
   @override
-  List<String?> onChange(List<RasterLayerChangeParams<String>> data) {
+  List<String?> onChange(List<RasterLayerOverlayRendererInterfaceChangeParamsInterface<String>> data) {
     events.addAll(data.map((params) =>
         'change:${params.prev.state.opacity}:${params.current.state.opacity}'));
     return data.map((params) => params.current.layer).toList();

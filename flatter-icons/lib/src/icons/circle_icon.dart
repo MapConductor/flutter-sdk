@@ -22,15 +22,33 @@ class CircleIcon extends _CustomIcon {
     double? strokeWidth,
     double? scale,
     double? iconSize,
-    bool? debug,
   }) => CircleIcon(
     fillColor: fillColor ?? this.fillColor,
     strokeColor: strokeColor ?? this.strokeColor,
     strokeWidth: strokeWidth ?? this.strokeWidth,
     scale: scale ?? this.scale,
     iconSize: iconSize ?? this.iconSize,
-    debug: debug ?? this.debug,
+    debug: debug,
   );
+
+  Object get _properties => (
+    fillColor: fillColor,
+    strokeColor: strokeColor,
+    strokeWidth: strokeWidth,
+    scale: scale,
+    iconSize: iconSize,
+    debug: debug,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CircleIcon && _properties == other._properties;
+
+  @override
+  int get hashCode => _properties.hashCode;
+
+  @override
+  String toString() => 'CircleIcon($_properties)';
   static Future<CircleIcon> create({
     ui.Color fillColor = const ui.Color(0xffff0000),
     ui.Color strokeColor = _white,

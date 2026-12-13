@@ -25,7 +25,10 @@ class DeferredIcon implements ImageLoadingMarkerIcon {
       );
 
   @override
-  void whenImageLoaded(void Function() listener) => _listeners.add(listener);
+  bool whenImageLoaded(void Function() listener) {
+    _listeners.add(listener);
+    return true;
+  }
 
   void finishLoading() {
     final callbacks = _listeners.toList();

@@ -25,7 +25,7 @@ class MapLibrePolygonCompositeRenderer
 
   @override
   List<MapLibreActualPolygon?> onChange(
-    List<OverlayChangeParams<PolygonEntityInterface<MapLibreActualPolygon>>>
+    List<OverlayRendererInterfaceChangeParamsInterface<PolygonEntityInterface<MapLibreActualPolygon>>>
     data,
   ) {
     final polygons = fill.onChange(data);

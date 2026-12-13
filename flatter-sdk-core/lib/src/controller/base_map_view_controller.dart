@@ -2,6 +2,14 @@ import '../marker/marker_animation_overlay.dart';
 import 'dart:async';
 
 import '../circle/circle.dart';
+import '../circle/circle_controller.dart';
+import '../circle/circle_tiler.dart';
+import '../map/camera_restriction.dart';
+import '../marker/strategy_marker_controller.dart';
+import '../polygon/polygon_controller.dart';
+import '../polygon/polygon_tiler.dart';
+import '../polyline/polyline_controller.dart';
+import '../polyline/polyline_tiler.dart';
 import '../circle/circle_capable_interface.dart';
 import '../groundimage/ground_image.dart';
 import '../groundimage/ground_image_capable_interface.dart';
@@ -79,6 +87,74 @@ abstract class BaseMapViewController extends MapViewControllerInterface
     callback();
   }
 
+  /// The restriction providers without a native camera-bounds API (HERE,
+  /// ArcGIS, TomTom) clamp to. Providers with one override
+  /// [setCameraRestriction] and apply it directly.
+  CameraRestriction? _cameraRestriction;
+
+  @override
+  void setCameraRestriction(CameraRestriction? restriction) {
+    _cameraRestriction =
+        restriction == null || restriction.isEmpty ? null : restriction;
+  }
+
+  bool hasCameraRestriction() => _cameraRestriction != null;
+
+  /// The corrected camera when [current] violates the [setCameraRestriction]
+  /// restriction, or null. Zoom is the unified zoom. The bounds clamp the
+  /// camera target. Differences below an epsilon are not corrected, so that
+  /// reapplying cannot loop.
+  MapCameraPosition? cameraRestrictionCorrection(MapCameraPosition current) {
+    final restriction = _cameraRestriction;
+    if (restriction == null) return null;
+
+    var lat = current.position.latitude;
+    var lng = current.position.longitude;
+    var zoom = current.zoom;
+    var changed = false;
+
+    final min = restriction.minZoom;
+    if (min != null && zoom < min - _ZOOM_EPS) {
+      zoom = min;
+      changed = true;
+    }
+    final max = restriction.maxZoom;
+    if (max != null && zoom > max + _ZOOM_EPS) {
+      zoom = max;
+      changed = true;
+    }
+
+    final bounds = restriction.bounds;
+    final sw = bounds?.southWest;
+    final ne = bounds?.northEast;
+    if (sw != null && ne != null) {
+      final south = sw.latitude < ne.latitude ? sw.latitude : ne.latitude;
+      final north = sw.latitude < ne.latitude ? ne.latitude : sw.latitude;
+      final west = sw.longitude < ne.longitude ? sw.longitude : ne.longitude;
+      final east = sw.longitude < ne.longitude ? ne.longitude : sw.longitude;
+      final clampedLat = lat.clamp(south, north).toDouble();
+      final clampedLng = lng.clamp(west, east).toDouble();
+      if ((clampedLat - lat).abs() > _COORD_EPS) {
+        lat = clampedLat;
+        changed = true;
+      }
+      if ((clampedLng - lng).abs() > _COORD_EPS) {
+        lng = clampedLng;
+        changed = true;
+      }
+    }
+
+    if (!changed) return null;
+    return current.copy(
+        position: GeoPoint.fromLatLong(lat, lng), zoom: zoom);
+  }
+
+  // Tolerance in unified zoom below which nothing is corrected.
+  static const _ZOOM_EPS = 1e-3;
+
+  // Tolerance in degrees.
+  static const _COORD_EPS = 1e-7;
+
   void setCameraMoveStartListener(OnCameraMoveHandler? listener) =>
       _cameraMoveStartCallback = listener;
   void setCameraMoveListener(OnCameraMoveHandler? listener) =>
@@ -110,17 +186,29 @@ abstract class BaseMapViewController extends MapViewControllerInterface
     }
   }
 
-  Future<void> notifyCameraPositionChanged(MapCameraPosition camera) async {
+  /// Clears every registered [StrategyMarkerController] (markers drawn by a
+  /// strategy such as clustering). Providers call it from `clearOverlays()`:
+  /// extension modules register these, so the provider does not hold them.
+  Future<void> clearStrategyMarkerControllers() async {
+    for (final controller in _overlayControllers
+        .whereType<StrategyMarkerController<Object?>>()
+        .toList()) {
+      await controller.clear();
+    }
+  }
+
+  Future<void> notifyMapCameraPosition(
+      MapCameraPosition mapCameraPosition) async {
     if (_destroyed) return;
-    _lastNotifiedCameraPosition = camera;
-    _markerDrawOrder.onCameraChanged(camera);
+    _lastNotifiedCameraPosition = mapCameraPosition;
+    _markerDrawOrder.onCameraChanged(mapCameraPosition);
     for (final receiver in _overlayControllers
         .whereType<OnCameraChangeReceiverInterface>()
         .toList()) {
       if (_destroyed) return;
-      await receiver.onCameraChanged(camera);
+      await receiver.onCameraChanged(mapCameraPosition);
     }
-    if (!_destroyed) _cameraMoveCallback?.call(camera);
+    if (!_destroyed) _cameraMoveCallback?.call(mapCameraPosition);
   }
 
   void notifyCameraMoveStart(MapCameraPosition camera) =>
@@ -164,23 +252,61 @@ abstract class BaseMapViewController extends MapViewControllerInterface
   void emitMapClick(GeoPoint point) => _mapClickCallback?.call(point);
   void emitMapLongClick(GeoPoint point) => _mapLongClickCallback?.call(point);
 
-  Iterable<SlottedOverlayController<Object?, Object?>> overlayControllersOf(
-          OverlayKind kind) =>
-      _overlayControllers
-          .whereType<SlottedOverlayController<Object?, Object?>>()
-          .where((controller) => controller.kind == kind);
-
-  OverlayControllerInterface<S, Object?>? primaryOverlayController<S>(
-      OverlayKind kind) {
-    for (final controller in overlayControllersOf(kind)) {
-      if (controller is OverlayControllerInterface<S, Object?>)
-        return controller as OverlayControllerInterface<S, Object?>;
+  /// The primary controller of this kind (the first registered).
+  OverlayControllerInterface<StateType, Object?>?
+      primaryOverlayController<StateType extends Object>(OverlayKind kind) {
+    for (final controller in _overlayControllers) {
+      if (controller is SlottedOverlayController<Object?, Object?> &&
+          controller.kind == kind) {
+        return controller is OverlayControllerInterface<StateType, Object?>
+            ? controller as OverlayControllerInterface<StateType, Object?>
+            : null;
+      }
     }
     return null;
   }
 
-  bool hasOverlay(OverlayKind kind, String id) =>
-      overlayControllersOf(kind).any((controller) => controller.has(id));
+  /// Every controller registered for this kind.
+  List<OverlayControllerInterface<Object?, Object?>> overlayControllersOf(
+          OverlayKind kind) =>
+      _overlayControllers
+          .where((controller) =>
+              controller is SlottedOverlayController<Object?, Object?> &&
+              controller.kind == kind)
+          .toList();
+
+  /// The tilers of this map's circle controllers, for CircleOverlay's
+  /// per-map options.
+  List<CircleTiler> circleTilers() => overlayControllersOf(OverlayKind.Circle)
+      .whereType<CircleController<Object?>>()
+      .map((it) => it.tiler)
+      .whereType<CircleTiler>()
+      .toList();
+
+  /// The tilers of this map's polygon controllers.
+  List<PolygonTiler> polygonTilers() =>
+      overlayControllersOf(OverlayKind.Polygon)
+          .whereType<PolygonController<Object?>>()
+          .map((it) => it.tiler)
+          .whereType<PolygonTiler>()
+          .toList();
+
+  /// The tilers of this map's polyline controllers, for PolylineOverlay's
+  /// per-map options.
+  List<PolylineTiler> polylineTilers() =>
+      overlayControllersOf(OverlayKind.Polyline)
+          .whereType<PolylineController<Object?>>()
+          .map((it) => it.tiler)
+          .whereType<PolylineTiler>()
+          .toList();
+
+  /// Whether any controller of [kind] has this id. Walks the controllers
+  /// directly without building lists.
+  bool hasOverlay(OverlayKind kind, String id) => _overlayControllers.any(
+      (it) =>
+          it is SlottedOverlayController<Object?, Object?> &&
+          it.kind == kind &&
+          it.has(id));
 
   @override
   Future<void> clearOverlays() async {

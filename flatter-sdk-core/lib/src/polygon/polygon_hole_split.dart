@@ -1,3 +1,4 @@
+import '../features/geo_point.dart';
 import 'hole_bridge.dart';
 import 'polygon_hole_piece_split.dart';
 import 'polygon_hole_split_helpers.dart';
@@ -5,7 +6,7 @@ import 'polygon_winding_utils.dart';
 
 /// Split along two horizontal bridges. If both directions are blocked,
 /// use a narrow cut for that hole only.
-List<Ring> splitPolygonWithHolesIntoSimpleRings(Ring outer, List<Ring> holes) {
+List<List<GeoPointInterface>> splitPolygonWithHolesIntoSimpleRings(List<GeoPointInterface> outer, List<List<GeoPointInterface>> holes) {
   final open = dropClosingPoint(outer);
   if (open.length < 3) return [];
   final pieces = [ensureCounterClockwise(open)];

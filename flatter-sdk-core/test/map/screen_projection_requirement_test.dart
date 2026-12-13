@@ -9,7 +9,7 @@ void main() {
       MapDiagnostics.resetWarnings();
     });
     final warnings = <String>[];
-    MapDiagnostics.sink = warnings.add;
+    MapDiagnostics.sink = MapDiagnosticsSink(warnings.add);
     final registry = MutableMapServiceRegistry();
     bool check() => ScreenProjectionRequirement.check(
         registry: registry, provider: 'Test', feature: 'InfoBubble');

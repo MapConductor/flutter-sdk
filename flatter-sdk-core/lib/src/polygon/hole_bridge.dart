@@ -5,7 +5,7 @@ import 'polygon_hole_piece_split.dart' show mirrorLngPoint;
 import 'polygon_winding_utils.dart';
 
 /// Join holes to the exterior for renderers that accept only one ring.
-Ring bridgeHolesIntoSingleRing(Ring outer, List<Ring> holes,
+List<GeoPointInterface> bridgeHolesIntoSingleRing(List<GeoPointInterface> outer, List<List<GeoPointInterface>> holes,
     {double separation = 0}) {
   if (holes.isEmpty) return outer;
   final start = _buildRing(dropClosingPoint(outer), false);
@@ -23,19 +23,19 @@ Ring bridgeHolesIntoSingleRing(Ring outer, List<Ring> holes,
   return [for (final node in start.walk()) node.source];
 }
 
-Ring bridgeHolesIntoSingleRingWrapAware(Ring outer, List<Ring> holes,
+List<GeoPointInterface> bridgeHolesIntoSingleRingWrapAware(List<GeoPointInterface> outer, List<List<GeoPointInterface>> holes,
     {double separation = 0}) {
   final west = bridgeHolesIntoSingleRing(outer, holes, separation: separation);
   final span = _maxAbsLngStep(west);
   if (span <= 180) return west;
-  Ring mirror(Ring ring) => ring.map(mirrorLngPoint).toList();
+  List<GeoPointInterface> mirror(List<GeoPointInterface> ring) => ring.map(mirrorLngPoint).toList();
   final east = mirror(bridgeHolesIntoSingleRing(
       mirror(outer), holes.map(mirror).toList(),
       separation: separation));
   return _maxAbsLngStep(east) < span ? east : west;
 }
 
-double _maxAbsLngStep(Ring ring) {
+double _maxAbsLngStep(List<GeoPointInterface> ring) {
   double span = 0;
   for (final (i, p) in ring.indexed) {
     span =
@@ -64,10 +64,11 @@ class _Node {
   }
 }
 
-_Node? _buildRing(Ring ring, bool wantClockwise) {
-  if (ring.length < 3) return null;
-  final ordered =
-      (polygonSignedArea(ring) > 0) == wantClockwise ? ring.reversed : ring;
+_Node? _buildRing(List<GeoPointInterface> points, bool wantClockwise) {
+  if (points.length < 3) return null;
+  final ordered = (polygonSignedArea(points) > 0) == wantClockwise
+      ? points.reversed
+      : points;
   final nodes = ordered.map(_Node.new).toList();
   for (final (i, p) in nodes.indexed) {
     p.link(nodes[(i + 1) % nodes.length]);
@@ -80,11 +81,11 @@ int _compare(_Node a, _Node b) =>
 _Node _leftmost(_Node start) =>
     start.walk().reduce((a, b) => _compare(a, b) <= 0 ? a : b);
 
-_Node? _findHoleBridge(_Node hole, _Node start) {
+_Node? _findHoleBridge(_Node hole, _Node outerNode) {
   final hx = hole.x, hy = hole.y;
   var qx = double.negativeInfinity;
   _Node? candidate;
-  for (final p in start.walk()) {
+  for (final p in outerNode.walk()) {
     final n = p.next;
     if (hy <= p.y && hy >= n.y && n.y != p.y) {
       final x = p.x + (hy - p.y) * (n.x - p.x) / (n.y - p.y);
@@ -115,7 +116,7 @@ _Node? _findHoleBridge(_Node hole, _Node start) {
   return best;
 }
 
-void _splitPolygon(_Node a, _Node b, double separation) {
+_Node _splitPolygon(_Node a, _Node b, double separation) {
   final dx = b.x - a.x, dy = b.y - a.y, len = sqrt(dx * dx + dy * dy);
   final offset = len > 0 ? separation / len : 0.0;
   _Node copy(_Node p) => _Node(separation > 0
@@ -126,6 +127,7 @@ void _splitPolygon(_Node a, _Node b, double separation) {
   a2.link(an);
   b2.link(a2);
   bp.link(b2);
+  return b2;
 }
 
 double _area(_Node p, _Node q, _Node r) =>

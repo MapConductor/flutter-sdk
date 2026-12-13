@@ -34,7 +34,7 @@ class _Renderer extends PolygonOverlayRendererInterface<String> {
   bool failRemoval = false;
 
   @override
-  Future<List<String?>> onAdd(List<PolygonAddParams> data) async {
+  Future<List<String?>> onAdd(List<PolygonOverlayRendererInterfaceAddParamsInterface> data) async {
     addEntered?.complete();
     final wait = waitOnAdd;
     if (wait != null) await wait.future;
@@ -50,7 +50,7 @@ class _Renderer extends PolygonOverlayRendererInterface<String> {
   }
 
   @override
-  List<String?> onChange(List<PolygonChangeParams<String>> data) {
+  List<String?> onChange(List<PolygonOverlayRendererInterfaceChangeParamsInterface<String>> data) {
     return [
       for (final item in data)
         _changed(item.current.polygon!, item.current.state.id),

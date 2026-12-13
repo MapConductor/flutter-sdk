@@ -16,6 +16,11 @@ abstract class MapLibreMapViewHolderInterface
   /// Whether the current style is loaded and the overlay sources are on it:
   /// what android-sdk reads as `holder.map.style != null`.
   bool get styleLoaded;
+
+  Future<Offset> toScreenOffsetAsync(GeoPointInterface position) async {
+    final pixel = await map.toScreenLocation(mapLibreLatLng(position));
+    return Offset(pixel.x.toDouble(), pixel.y.toDouble());
+  }
 }
 
 class MapLibreMapViewHolder extends MapLibreMapViewHolderInterface {
@@ -66,10 +71,6 @@ class MapLibreMapViewHolder extends MapLibreMapViewHolderInterface {
   Offset? toScreenOffset(GeoPointInterface position) =>
       _projected[(position.latitude, position.longitude)];
 
-  Future<Offset> toScreenOffsetAsync(GeoPointInterface position) async {
-    final pixel = await map.toScreenLocation(mapLibreLatLng(position));
-    return Offset(pixel.x.toDouble(), pixel.y.toDouble());
-  }
 
   @override
   Future<GeoPoint> fromScreenOffset(Offset offset) async =>

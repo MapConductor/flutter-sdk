@@ -46,7 +46,7 @@ class CircleTileFileStorage extends ShapeTileStorage<TileCircle> {
 
   static CircleTileFileStorage create(
       Directory directory, int size, TileCircle? Function(int) itemAt,
-      {void Function()? checkCancelled, StorageOrder? order}) {
+      {void Function() checkCancelled = _neverCancelled, StorageOrder? order}) {
     if (size < 0 ||
         size > 0x7fffffff ||
         order != null && order.indexAt.length != size)
@@ -68,7 +68,7 @@ class CircleTileFileStorage extends ShapeTileStorage<TileCircle> {
       final bytes = ByteData(_block);
       double widest = 0;
       for (int pos = 0; pos < size; pos++) {
-        if (pos % 4096 == 0) checkCancelled?.call();
+        if (pos % 4096 == 0) checkCancelled();
         final item = itemAt(order?.indexAt[pos] ?? pos);
         widest = max(widest, _stroke(item));
         _encode(bytes, (pos % _perBlock) * _record, item);
@@ -145,7 +145,7 @@ class CircleTileFileStorage extends ShapeTileStorage<TileCircle> {
   }
 
   @override
-  CircleTileFileStorage updated(List<(int, TileCircle?)> updates) {
+  ShapeTileStorage<TileCircle> updated(List<(int, TileCircle?)> updates) {
     final changed = Map<int, TileCircle?>.of(_overrides);
     var widest = maxStroke;
     bool compact = false;
@@ -271,3 +271,5 @@ TileCircle? _decode(ByteData b, int p) {
       stroke: b.getUint32(p + 68, _le),
       strokeWidth: b.getFloat32(p + 72, _le));
 }
+
+void _neverCancelled() {}

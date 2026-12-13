@@ -46,4 +46,20 @@ void main() {
       expect(round.extentRatio.width, greaterThan(1));
     },
   );
+
+  test('custom icons compare by their Android properties', () async {
+    final a = await CircleIcon.create(strokeWidth: 2);
+    final b = await CircleIcon.create(strokeWidth: 2);
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(await CircleIcon.create(strokeWidth: 3)));
+    expect(a.toString(), startsWith('CircleIcon('));
+    final flag = await FlagIcon.create(debug: true);
+    expect(flag.copy(scale: 2).debug, isTrue);
+    final round = await RoundInfoBubbleIcon.create(label: 'x');
+    final copied = round.copy(label: 'y', iconSize: round.iconSize);
+    expect(copied.label, 'y');
+    expect(copied, isNot(round));
+    expect(round.copy(iconSize: round.iconSize), round);
+  });
 }

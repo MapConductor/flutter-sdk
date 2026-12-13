@@ -1,5 +1,4 @@
 import 'dart:ui' show Offset;
-import '../resource_provider.dart';
 import 'marker.dart';
 import 'marker_icon.dart';
 import 'marker_icon_extent.dart';
@@ -10,9 +9,13 @@ abstract final class MarkerHitTest {
     required Offset markerScreen,
     required MarkerState state,
     MarkerIconInterface? defaultIcon,
-    double? density,
+    double density = 1,
   }) {
-    final scale = density ?? ResourceProvider.getDensity();
+    // Screen offsets from a Flutter MapViewHolder are logical pixels, which
+    // are already dp. android-sdk multiplies by the display density because
+    // its offsets are physical pixels; the same multiplication here would
+    // make the touch target devicePixelRatio times too large.
+    final scale = density;
     final icon = state.icon ?? defaultIcon;
     final size = (icon?.iconSize ?? 48) * (icon?.scale ?? 1) * scale;
     final extent =

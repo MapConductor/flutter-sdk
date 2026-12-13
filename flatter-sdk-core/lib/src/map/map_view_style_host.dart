@@ -39,7 +39,7 @@ class MapViewStyleHost implements MapStyleHost {
       return;
     }
     if (++_refusedUpdates == _churnThreshold) {
-      MapDiagnostics.sink(
+      MapDiagnostics.sink.log(
         'style: the installed style has refused $_churnThreshold updates in a row, '
         'so the map is being rebuilt on every change. Keep the same rasteriser instance.',
       );
@@ -86,7 +86,7 @@ class MapViewStyleHost implements MapStyleHost {
       return;
     }
     for (final item in diagnostics) {
-      MapDiagnostics.sink('style: $item');
+      MapDiagnostics.sink.log('style: $item');
     }
   }
 }

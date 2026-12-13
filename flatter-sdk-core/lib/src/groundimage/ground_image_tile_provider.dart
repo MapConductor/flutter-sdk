@@ -24,15 +24,19 @@ class GroundImageTileProvider extends TileProviderInterface {
   final MarkerTileImage? Function(Uint8List) decodeImage;
   final _cache = <(int, int, int), Uint8List?>{};
   int _size = 0;
-  GeoRectBounds? _bounds;
-  MarkerTileImage? _image;
-  int _alpha = 255;
+  _Overlay? _overlay;
+
   void update(GroundImageState state, {double? opacity}) {
-    final bitmap = decodeImage(state.image);
-    _bounds = GeoRectBounds(
+    final snapshotBounds = GeoRectBounds(
         southWest: state.bounds.southWest, northEast: state.bounds.northEast);
-    _image = bitmap;
-    _alpha = ((opacity ?? state.opacity).clamp(0.0, 1.0) * 255).toInt();
+    final bitmap = decodeImage(state.image);
+    _overlay = bitmap == null
+        ? null
+        : _Overlay(
+            bounds: snapshotBounds,
+            bitmap: bitmap,
+            opacity: (opacity ?? state.opacity).clamp(0.0, 1.0),
+          );
     _cache.clear();
     _size = 0;
   }
@@ -47,7 +51,10 @@ class GroundImageTileProvider extends TileProviderInterface {
       _cache[key] = bytes;
       return bytes;
     }
-    final bytes = _renderTileInternal(request, isCancelled);
+    final overlaySnapshot = _overlay;
+    final bytes = overlaySnapshot == null || overlaySnapshot.bounds.isEmpty
+        ? null
+        : _renderTileInternal(overlaySnapshot, request);
     if (isCancelled?.call() == true) return null;
     _cache[key] = bytes;
     _size += _cost(bytes);
@@ -57,48 +64,100 @@ class GroundImageTileProvider extends TileProviderInterface {
     return bytes;
   }
 
-  Uint8List? _renderTileInternal(
-      TileRequest request, bool Function()? cancelled) {
-    final sw = _bounds?.southWest, ne = _bounds?.northEast, image = _image;
-    if (sw == null || ne == null || image == null) return null;
-    final world = tileSize * pow(2.0, request.z).toDouble();
-    final left = (sw.longitude + 180) / 360 * world,
-        right = (ne.longitude + 180 + (sw.longitude > ne.longitude ? 360 : 0)) /
-            360 *
-            world;
-    final top = mercatorY(ne.latitude) * world,
-        bottom = mercatorY(sw.latitude) * world;
-    if (right <= left || bottom <= top) return null;
-    var x0 = request.x * tileSize.toDouble();
-    final y0 = request.y * tileSize.toDouble();
-    if (x0 + tileSize <= left || x0 >= right) x0 += world;
-    final l = max(left, x0),
-        r = min(right, x0 + tileSize),
-        t = max(top, y0),
-        b = min(bottom, y0 + tileSize);
-    if (l >= r || t >= b) return null;
-    final sx = ((l - left) / (right - left) * image.width).floor(),
-        ex = ((r - left) / (right - left) * image.width).ceil();
-    final sy = ((t - top) / (bottom - top) * image.height).floor(),
-        ey = ((b - top) / (bottom - top) * image.height).ceil();
-    if (sx >= ex || sy >= ey) return null;
+  Uint8List? _renderTileInternal(_Overlay overlay, TileRequest request) {
+    final sw = overlay.bounds.southWest;
+    final ne = overlay.bounds.northEast;
+    if (sw == null || ne == null) return null;
+
+    final worldSize = tileSize * pow(2.0, request.z).toDouble();
+
+    final north = ne.latitude;
+    final south = sw.latitude;
+    final west = sw.longitude;
+    var east = ne.longitude;
+    if (west > east) east += 360.0;
+
+    final overlayLeft = _WebMercator.lonToPixelX(west, worldSize);
+    final overlayRight = _WebMercator.lonToPixelX(east, worldSize);
+    final overlayTop = _WebMercator.latToPixelY(north, worldSize);
+    final overlayBottom = _WebMercator.latToPixelY(south, worldSize);
+
+    final overlayWidth = overlayRight - overlayLeft;
+    final overlayHeight = overlayBottom - overlayTop;
+    if (overlayWidth <= 0.0 || overlayHeight <= 0.0) return null;
+
+    final tileLeftBase = request.x * tileSize.toDouble();
+    final tileRightBase = tileLeftBase + tileSize;
+    final tileTop = request.y * tileSize.toDouble();
+    final tileBottom = tileTop + tileSize;
+
+    final double tileLeft;
+    if (_rectsIntersect(
+        overlayLeft, overlayRight, tileLeftBase, tileRightBase)) {
+      tileLeft = tileLeftBase;
+    } else if (_rectsIntersect(overlayLeft, overlayRight,
+        tileLeftBase + worldSize, tileRightBase + worldSize)) {
+      tileLeft = tileLeftBase + worldSize;
+    } else {
+      return null;
+    }
+    final tileRight = tileLeft + tileSize;
+
+    final interLeft = max(overlayLeft, tileLeft);
+    final interRight = min(overlayRight, tileRight);
+    final interTop = max(overlayTop, tileTop);
+    final interBottom = min(overlayBottom, tileBottom);
+    if (interLeft >= interRight || interTop >= interBottom) return null;
+
+    final bitmap = overlay.bitmap;
+    final srcLeft = ((interLeft - overlayLeft) / overlayWidth * bitmap.width)
+        .floor()
+        .clamp(0, bitmap.width);
+    final srcRight = ((interRight - overlayLeft) / overlayWidth * bitmap.width)
+        .ceil()
+        .clamp(0, bitmap.width);
+    final srcTop = ((interTop - overlayTop) / overlayHeight * bitmap.height)
+        .floor()
+        .clamp(0, bitmap.height);
+    final srcBottom =
+        ((interBottom - overlayTop) / overlayHeight * bitmap.height)
+            .ceil()
+            .clamp(0, bitmap.height);
+    if (srcLeft >= srcRight || srcTop >= srcBottom) return null;
+
+    final alpha = (overlay.opacity * 255.0).toInt().clamp(0, 255);
     final pixels = Uint8List(tileSize * tileSize * 4);
-    for (int y = (t - y0).round(); y < (b - y0).round(); y++) {
-      if (cancelled?.call() == true) return null;
-      final v = (sy + (y0 + y + .5 - t) * (ey - sy) / (b - t) - .5)
-          .clamp(sy.toDouble(), ey - 1.0);
-      for (int x = (l - x0).round(); x < (r - x0).round(); x++) {
-        final u = (sx + (x0 + x + .5 - l) * (ex - sx) / (r - l) - .5)
-            .clamp(sx.toDouble(), ex - 1.0);
-        _sample(image, u, v, pixels, 4 * (y * tileSize + x));
+    for (int y = (interTop - tileTop).round();
+        y < (interBottom - tileTop).round();
+        y++) {
+      final v = (srcTop +
+              (tileTop + y + .5 - interTop) *
+                  (srcBottom - srcTop) /
+                  (interBottom - interTop) -
+              .5)
+          .clamp(srcTop.toDouble(), srcBottom - 1.0);
+      for (int x = (interLeft - tileLeft).round();
+          x < (interRight - tileLeft).round();
+          x++) {
+        final u = (srcLeft +
+                (tileLeft + x + .5 - interLeft) *
+                    (srcRight - srcLeft) /
+                    (interRight - interLeft) -
+                .5)
+            .clamp(srcLeft.toDouble(), srcRight - 1.0);
+        _sample(bitmap, u, v, pixels, 4 * (y * tileSize + x), alpha);
       }
     }
     return encodeTilePng(tileSize, tileSize, pixels);
   }
 
+  bool _rectsIntersect(
+          double aLeft, double aRight, double bLeft, double bRight) =>
+      aLeft < bRight && aRight > bLeft;
+
   // Interpolate premultiplied channels so transparent texels cannot bleed.
-  void _sample(
-      MarkerTileImage image, double u, double v, Uint8List out, int offset) {
+  void _sample(MarkerTileImage image, double u, double v, Uint8List out,
+      int offset, int opacity) {
     final x = u.floor(), y = v.floor(), dx = u - x, dy = v - y;
     double alpha = 0, r = 0, g = 0, b = 0;
     for (int j = 0; j < 2; j++) {
@@ -119,6 +178,22 @@ class GroundImageTileProvider extends TileProviderInterface {
     out[offset] = (r / alpha).round();
     out[offset + 1] = (g / alpha).round();
     out[offset + 2] = (b / alpha).round();
-    out[offset + 3] = (alpha * _alpha / 255).round();
+    out[offset + 3] = (alpha * opacity / 255).round();
   }
+}
+
+class _Overlay {
+  const _Overlay(
+      {required this.bounds, required this.bitmap, required this.opacity});
+  final GeoRectBounds bounds;
+  final MarkerTileImage bitmap;
+  final double opacity;
+}
+
+abstract final class _WebMercator {
+  static double lonToPixelX(double lon, double worldSize) =>
+      (lon + 180.0) / 360.0 * worldSize;
+
+  static double latToPixelY(double lat, double worldSize) =>
+      mercatorY(lat) * worldSize;
 }

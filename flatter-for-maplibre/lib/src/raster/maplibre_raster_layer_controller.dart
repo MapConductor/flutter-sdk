@@ -8,13 +8,16 @@ class MapLibreRasterLayerController
     extends RasterLayerController<MapLibreRasterLayerHandle> {
   MapLibreRasterLayerController({
     RasterLayerManagerInterface<MapLibreRasterLayerHandle>? rasterLayerManager,
-    required MapLibreRasterLayerOverlayRenderer renderer,
+    required this.renderer,
   }) : super(
          rasterLayerManager:
              rasterLayerManager ??
              RasterLayerManager<MapLibreRasterLayerHandle>(),
          renderer: renderer,
        );
+
+  @override
+  final MapLibreRasterLayerOverlayRenderer renderer;
 
   /// [upsert] で載せたレイヤ（マーカータイル、`mountRasterLayer`）。
   ///

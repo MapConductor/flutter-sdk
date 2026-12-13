@@ -13,9 +13,9 @@ bool hits(double x, double y, double size, {double anchorY = 1}) =>
         anchorY: anchorY,
         tolerancePx: 14);
 
-MarkerScreenRect rect(double x, double y,
+MarkerHitPickScreenRect rect(double x, double y,
         {double width = 48, double anchorX = 0.5}) =>
-    MarkerScreenRect(
+    MarkerHitPickScreenRect(
         anchorScreen: Offset(x, y),
         widthPx: width,
         heightPx: 48,
@@ -90,32 +90,25 @@ void main() {
         (bounds.northEast!.longitude - bounds.southWest!.longitude) / 2;
     expect(halfWidth, inInclusiveRange(0.63, 0.77));
   });
-  test('density defaults to ResourceProvider like Android', () {
-    Offset project(GeoPointInterface p) =>
-        Offset(p.longitude * 1000, -p.latitude * 1000);
-    const tap = GeoPoint.fromLatLong(35.0, 139.0);
+  test('hit area is in logical pixels whatever the device density', () {
+    // Flutter screen offsets are logical pixels (dp). The device pixel ratio
+    // in ResourceProvider is for bitmaps and must not grow the touch target.
     addTearDown(() => ResourceProvider.init(const DisplayMetrics()));
     ResourceProvider.init(const DisplayMetrics(density: 3));
-    final implicit = MarkerHitPick.searchBounds(tap, project(tap), project)!;
-    final explicit =
-        MarkerHitPick.searchBounds(tap, project(tap), project, density: 3)!;
-    expect(implicit.northEast!.longitude, explicit.northEast!.longitude);
-
-    // A tap 30 px below the tip misses at density 1 (14 px tolerance) but
-    // hits at density 3 (42 px).
+    const tap = GeoPoint.fromLatLong(35.0, 139.0);
     final state = MarkerState(position: tap);
-    expect(
-        MarkerHitTest.hitsIcon(
-            touchScreen: const Offset(0, 30),
-            markerScreen: const Offset(0, 0),
-            state: state),
-        isTrue);
-    ResourceProvider.init(const DisplayMetrics());
+    // 30 px below the tip: outside the 14 dp tolerance.
     expect(
         MarkerHitTest.hitsIcon(
             touchScreen: const Offset(0, 30),
             markerScreen: const Offset(0, 0),
             state: state),
         isFalse);
+    expect(
+        MarkerHitTest.hitsIcon(
+            touchScreen: const Offset(0, 10),
+            markerScreen: const Offset(0, 0),
+            state: state),
+        isTrue);
   });
 }

@@ -1,11 +1,24 @@
+import 'dart:async';
+
 import '../controller/overlay_renderer_interface.dart';
 import 'polyline.dart';
 import 'polyline_entity.dart';
 
-typedef PolylineAddParams = OverlayAddParams<PolylineState>;
-typedef PolylineChangeParams<ActualPolyline>
-    = OverlayChangeParams<PolylineEntityInterface<ActualPolyline>>;
+typedef PolylineOverlayRendererInterfaceAddParamsInterface = OverlayAddParams<PolylineState>;
+typedef PolylineOverlayRendererInterfaceChangeParamsInterface<ActualPolyline>
+    = OverlayRendererInterfaceChangeParamsInterface<PolylineEntityInterface<ActualPolyline>>;
 
 abstract class PolylineOverlayRendererInterface<ActualPolyline>
     extends OverlayRendererInterface<ActualPolyline, PolylineState,
-        PolylineEntityInterface<ActualPolyline>> {}
+        PolylineEntityInterface<ActualPolyline>> {
+  @override
+  FutureOr<List<ActualPolyline?>> onAdd(
+      List<PolylineOverlayRendererInterfaceAddParamsInterface> data);
+
+  @override
+  FutureOr<List<ActualPolyline?>> onChange(
+      List<PolylineOverlayRendererInterfaceChangeParamsInterface<ActualPolyline>> data);
+
+  @override
+  FutureOr<void> onRemove(List<PolylineEntityInterface<ActualPolyline>> data);
+}

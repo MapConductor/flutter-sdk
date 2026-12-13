@@ -9,6 +9,12 @@ import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 import 'maplibre_default_marker_icon.dart';
 import 'maplibre_map_view_holder.dart';
 import 'maplibre_view_controller.dart';
+import 'maplibre_shape_overlay_renderer.dart';
+import 'groundimage/maplibre_ground_image_controller.dart';
+import 'groundimage/maplibre_ground_image_overlay_renderer.dart';
+import 'marker/maplibre_marker_overlay_renderer.dart';
+import 'raster/maplibre_raster_layer_controller.dart';
+import 'raster/maplibre_raster_layer_overlay_renderer.dart';
 import 'maplibre_style_mutation_target.dart';
 import 'maplibre_view_state.dart';
 import 'geo_rect_bounds.dart';
@@ -419,4 +425,121 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
       );
     },
   );
+}
+
+MapLibreMarkerController getMarkerController(
+  MapLibreMapViewHolderInterface holder,
+  MarkerTilingOptions markerTiling, {
+  MarkerIconInterface defaultMarkerIcon = const MapLibreDefaultMarkerIcon(),
+  LocalTileServer? tileServer,
+}) {
+  final manager = MarkerManager<MapLibreActualMarker>.defaultManager();
+  final markerLayer = MarkerLayer(
+    sourceId: 'markers-source',
+    layerId: 'markers-layer',
+  );
+  final dragLayer = MarkerDragLayer(
+    sourceId: 'marker-drag-source',
+    layerId: 'marker-drag-layer',
+  );
+  final renderer = MapLibreMarkerOverlayRenderer(
+    holder: holder,
+    markerLayer: markerLayer,
+    dragLayer: dragLayer,
+    markerManager: manager,
+  );
+  // The Dart tile server starts asynchronously, so the caller hands it in.
+  final markerTileSet = tileServer == null
+      ? null
+      : MarkerTileSet(
+          server: tileServer,
+          defaultIcon: defaultMarkerIcon,
+          options: markerTiling,
+        );
+  return MapLibreMarkerController(
+    markerManager: manager,
+    renderer: renderer,
+    defaultIcon: defaultMarkerIcon,
+    markerTileSet: markerTileSet,
+  );
+}
+
+MapLibrePolylineController getPolylineController(
+  MapLibreMapViewHolderInterface holder,
+) {
+  final polylineLayer = MapLibrePolylineLayer(
+    sourceId: 'polyline-source',
+    layerId: 'polyline-layer',
+  );
+  final polylineManager = PolylineManager<MapLibreActualPolyline>();
+  final renderer = MapLibrePolylineOverlayRenderer(
+    layer: polylineLayer,
+    polylineManager: polylineManager,
+    holder: holder,
+  );
+  return MapLibrePolylineController(renderer: renderer);
+}
+
+MapLibrePolygonController getPolygonController(
+  MapLibreMapViewHolderInterface holder,
+) {
+  final polylineLayer = MapLibrePolylineLayer(
+    sourceId: 'polygon-outline-source',
+    layerId: 'polygon-outline-layer',
+  );
+  final polylineManager = PolylineManager<MapLibreActualPolyline>();
+  final polylineOverlayRenderer = MapLibrePolylineOverlayRenderer(
+    layer: polylineLayer,
+    polylineManager: polylineManager,
+    holder: holder,
+  );
+  final polygonManager = PolygonManager<MapLibreActualPolygon>();
+  final polygonLayer = MapLibrePolygonLayer(
+    sourceId: 'polygon-fill-source',
+    layerId: 'polygon-fill-layer',
+  );
+  final polygonOverlayRenderer = MapLibrePolygonOverlayRenderer(
+    layer: polygonLayer,
+    polygonManager: polygonManager,
+    holder: holder,
+  );
+  return MapLibrePolygonController(
+    renderer: MapLibrePolygonCompositeRenderer(
+      fill: polygonOverlayRenderer,
+      outline: polylineOverlayRenderer,
+    ),
+  );
+}
+
+MapLibreCircleController getCircleController(
+  MapLibreMapViewHolderInterface holder,
+) {
+  final circleLayer = MapLibreCircleLayer(
+    sourceId: 'circle-source',
+    layerId: 'circle-layer',
+  );
+  final circleManager = CircleManager<MapLibreActualCircle>();
+  final renderer = MapLibreCircleOverlayRenderer(
+    layer: circleLayer,
+    circleManager: circleManager,
+    holder: holder,
+  );
+  return MapLibreCircleController(
+    renderer: renderer,
+    circleManager: circleManager,
+  );
+}
+
+MapLibreRasterLayerController getRasterLayerController(
+  MapLibreMapViewHolderInterface holder,
+) {
+  final renderer = MapLibreRasterLayerOverlayRenderer(holder: holder);
+  return MapLibreRasterLayerController(renderer: renderer);
+}
+
+MapLibreGroundImageController getGroundImageController(
+  MapLibreMapViewHolderInterface holder,
+) {
+  final renderer = MapLibreGroundImageOverlayRenderer(holder: holder);
+  return MapLibreGroundImageController(renderer: renderer);
 }

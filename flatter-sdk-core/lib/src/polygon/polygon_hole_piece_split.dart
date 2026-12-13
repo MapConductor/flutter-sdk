@@ -2,11 +2,13 @@ import '../features/geo_point.dart';
 import 'polygon_hole_split_helpers.dart';
 import 'polygon_winding_utils.dart';
 
-typedef PieceSplitResult = ({Ring ringA, Ring ringB, double bridgeSpan});
-GeoPointInterface mirrorLngPoint(GeoPointInterface p) => GeoPoint(
-    latitude: p.latitude, longitude: -p.longitude, altitude: p.altitude ?? 0);
-(Ring, Ring)? splitPiece(Ring piece, Ring hole, List<Ring> otherHoles) {
-  Ring mirror(Ring r) => r.reversed.map(mirrorLngPoint).toList();
+typedef PieceSplitResult = ({List<GeoPointInterface> ringA, List<GeoPointInterface> ringB, double bridgeSpan});
+GeoPointInterface mirrorLngPoint(GeoPointInterface point) => GeoPoint(
+    latitude: point.latitude,
+    longitude: -point.longitude,
+    altitude: point.altitude ?? 0);
+(List<GeoPointInterface>, List<GeoPointInterface>)? splitPiece(List<GeoPointInterface> piece, List<GeoPointInterface> hole, List<List<GeoPointInterface>> otherHoles) {
+  List<GeoPointInterface> mirror(List<GeoPointInterface> r) => r.reversed.map(mirrorLngPoint).toList();
   final east = splitPieceEast(piece, hole, otherHoles);
   final west = splitPieceEast(mirror(piece), mirror(hole),
       [for (final h in otherHoles) h.map(mirrorLngPoint).toList()]);
@@ -16,7 +18,7 @@ GeoPointInterface mirrorLngPoint(GeoPointInterface p) => GeoPoint(
   return west == null ? null : (mirror(west.ringA), mirror(west.ringB));
 }
 
-PieceSplitResult? splitPieceEast(Ring piece, Ring hole, List<Ring> otherHoles) {
+PieceSplitResult? splitPieceEast(List<GeoPointInterface> piece, List<GeoPointInterface> hole, List<List<GeoPointInterface>> otherHoles) {
   final outer = ensureCounterClockwise(piece);
   if (hole.length < 3) return null;
   final i = extremeVertexIndex(hole, isTop: true)!,

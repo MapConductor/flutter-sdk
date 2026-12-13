@@ -60,7 +60,7 @@ class MemoryShapeTileStorage<T extends Object> extends ShapeTileStorage<T> {
   List<double>? bbox(int index) =>
       index >= 0 && index < size ? _boxes[index] : null;
   @override
-  MemoryShapeTileStorage<T> updated(List<(int, T?)> updates) {
+  ShapeTileStorage<T> updated(List<(int, T?)> updates) {
     final items = List<T?>.of(_items), boxes = List<List<double>?>.of(_boxes);
     var widest = maxStroke;
     for (final (i, v) in updates) {

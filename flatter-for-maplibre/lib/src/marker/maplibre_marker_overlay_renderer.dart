@@ -51,7 +51,7 @@ class MapLibreMarkerOverlayRenderer
   });
 
   @override
-  final MapLibreMapViewHolder holder;
+  final MapLibreMapViewHolderInterface holder;
   final MarkerManager<MapLibreActualMarker> markerManager;
   final MarkerLayer markerLayer;
   final MarkerDragLayer dragLayer;
@@ -176,7 +176,7 @@ class MapLibreMarkerOverlayRenderer
   }
 
   @override
-  Future<List<MapLibreActualMarker?>> onAdd(List<MarkerAddParams> data) async {
+  Future<List<MapLibreActualMarker?>> onAdd(List<MarkerOverlayRendererInterfaceAddParamsInterface> data) async {
     final result = <MapLibreActualMarker?>[];
     for (final params in data) {
       result.add(await _buildFeature(params.state, params.bitmapIcon));
@@ -186,7 +186,7 @@ class MapLibreMarkerOverlayRenderer
 
   @override
   Future<List<MapLibreActualMarker?>> onChange(
-    List<MarkerChangeParams<MapLibreActualMarker>> data,
+    List<MarkerOverlayRendererInterfaceChangeParamsInterface<MapLibreActualMarker>> data,
   ) async {
     final result = <MapLibreActualMarker?>[];
     for (final params in data) {

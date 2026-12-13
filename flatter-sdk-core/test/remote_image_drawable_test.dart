@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flatter_sdk_core/flatter_sdk_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,5 +36,36 @@ void main() {
     expect(image.whenLoaded(() => calls++), isFalse);
     expect(calls, 1);
     expect(image.identity(), id);
+  });
+
+  test('RemoteImageLoader shares one fetch and remembers a failure', () async {
+    addTearDown(RemoteImageLoader.resetForTest);
+    var fetches = 0;
+    RemoteImageLoader.fetch = (url) async {
+      fetches++;
+      return url == 'ok' ? transparentTilePng : null;
+    };
+    final results = <Uint8List?>[];
+    RemoteImageLoader.load('ok', results.add);
+    RemoteImageLoader.load('ok', results.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(fetches, 1);
+    expect(results, [transparentTilePng, transparentTilePng]);
+    expect(RemoteImageLoader.cached('ok'), transparentTilePng);
+    // A cached image calls back at once.
+    Uint8List? immediate;
+    RemoteImageLoader.load('ok', (it) => immediate = it);
+    expect(immediate, transparentTilePng);
+
+    final failures = <Uint8List?>[];
+    RemoteImageLoader.load('bad', failures.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(failures, [null]);
+    RemoteImageLoader.load('bad', failures.add);
+    expect(failures, [null, null]);
+    expect(fetches, 2);
+
+    RemoteImageLoader.resetForTest();
+    expect(RemoteImageLoader.cached('ok'), isNull);
   });
 }

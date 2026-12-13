@@ -48,7 +48,7 @@ abstract class NativeOverlayController<S extends ComponentState,
     } else {
       if (fingerprintOfState(state) == _appliedFingerprint(entity)) return;
       await _change([
-        OverlayChangeParams(
+        OverlayRendererInterfaceChangeParamsInterface(
             current: createEntity(state, actualOf(entity)), prev: entity),
       ]);
     }
@@ -92,7 +92,7 @@ abstract class NativeOverlayController<S extends ComponentState,
               !preserveOnComposition(e))
           .toList();
       final added = <OverlayAddParams<S>>[];
-      final updated = <OverlayChangeParams<E>>[];
+      final updated = <OverlayRendererInterfaceChangeParamsInterface<E>>[];
       for (final state in requested.values) {
         final existing = _nativeEntity(state.id);
         if (existing == null) {
@@ -102,7 +102,7 @@ abstract class NativeOverlayController<S extends ComponentState,
           if (fingerprintOfEntity(current) == _appliedFingerprint(existing)) {
             registerEntity(current);
           } else {
-            updated.add(OverlayChangeParams(current: current, prev: existing));
+            updated.add(OverlayRendererInterfaceChangeParamsInterface(current: current, prev: existing));
           }
         }
       }
@@ -128,7 +128,7 @@ abstract class NativeOverlayController<S extends ComponentState,
         if (existing == null ||
             fingerprintOfState(state) == _appliedFingerprint(existing)) return;
         await _change([
-          OverlayChangeParams(
+          OverlayRendererInterfaceChangeParamsInterface(
             current: createEntity(state, actualOf(existing)),
             prev: existing,
           )
@@ -162,7 +162,7 @@ abstract class NativeOverlayController<S extends ComponentState,
     }
   }
 
-  Future<void> _change(List<OverlayChangeParams<E>> params,
+  Future<void> _change(List<OverlayRendererInterfaceChangeParamsInterface<E>> params,
       {bool animateUpdate = false}) async {
     if (params.isEmpty || _destroyed) return;
     final fingerprints =

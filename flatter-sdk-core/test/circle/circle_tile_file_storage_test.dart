@@ -88,11 +88,12 @@ void main() {
     final v = item(20);
     final limit = a.updated([for (int i = 0; i < 2048; i++) (i, v)]);
     final b = limit.updated([(0, null), (1, item(30))]);
-    expect(b.cacheFile.path, a.cacheFile.path);
+    expect((b as CircleTileFileStorage).cacheFile.path, a.cacheFile.path);
     expect(limit[0], isNotNull);
     expect(b[0], isNull);
     final c = b.updated([(2048, v), (2049, v), (10, null)]);
-    expect(c.cacheFile.path, isNot(a.cacheFile.path));
+    expect((c as CircleTileFileStorage).cacheFile.path,
+        isNot(a.cacheFile.path));
     expect(a[0]!.radiusMeters, 500);
     a.release();
     limit.release();

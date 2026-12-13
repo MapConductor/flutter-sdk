@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import '../features/geo_point.dart';
@@ -29,8 +28,6 @@ class GroundImageState implements ComponentState {
     Object? extra,
     OnGroundImageEventHandler? onClick,
     OnGroundImageAddedHandler? onAdded,
-    FutureOr<Uint8List?> Function(String url) loadImage =
-        RemoteImageLoader.load,
   }) : this._(
           bounds: bounds,
           image: image,
@@ -41,7 +38,6 @@ class GroundImageState implements ComponentState {
           extra: extra,
           onClick: onClick,
           onAdded: onAdded,
-          loadImage: loadImage,
         );
 
   GroundImageState._({
@@ -54,7 +50,6 @@ class GroundImageState implements ComponentState {
     required Object? extra,
     required OnGroundImageEventHandler? onClick,
     required this.onAdded,
-    required FutureOr<Uint8List?> Function(String url) loadImage,
     int? imageHash,
   })  : id = id ??
             combineOverlayHashes([
@@ -66,8 +61,7 @@ class GroundImageState implements ComponentState {
               overlayValueHash(extra),
             ]).toString(),
         _image = image,
-        _imageHash = imageHash ?? image.hashCode,
-        _loadImage = loadImage {
+        _imageHash = imageHash ?? image.hashCode {
     _bounds = mutations.notifying(bounds);
     _opacity = mutations.notifying(opacity);
     _tileSize = mutations.notifying(tileSize);
@@ -86,8 +80,6 @@ class GroundImageState implements ComponentState {
     Object? extra,
     OnGroundImageEventHandler? onClick,
     OnGroundImageAddedHandler? onAdded,
-    FutureOr<Uint8List?> Function(String url) loadImage =
-        RemoteImageLoader.load,
   }) =>
       GroundImageState._(
         bounds: bounds,
@@ -99,7 +91,6 @@ class GroundImageState implements ComponentState {
         extra: extra,
         onClick: onClick,
         onAdded: onAdded,
-        loadImage: loadImage,
         imageHash: overlayValueHash(imageUrl),
       )..imageUrl = imageUrl;
 
@@ -109,53 +100,49 @@ class GroundImageState implements ComponentState {
   final mutations = StateMutationSignal();
   OnGroundImageAddedHandler? onAdded;
 
-  late final NotifyingState<GeoRectBounds> _bounds;
-  late final NotifyingState<double> _opacity;
-  late final NotifyingState<int> _tileSize;
-  late final NotifyingState<bool> _clickable;
-  late final NotifyingState<Object?> _extra;
-  late final NotifyingState<OnGroundImageEventHandler?> _onClick;
+  late final MutableState<GeoRectBounds> _bounds;
+  late final MutableState<double> _opacity;
+  late final MutableState<int> _tileSize;
+  late final MutableState<bool> _clickable;
+  late final MutableState<Object?> _extra;
+  late final MutableState<OnGroundImageEventHandler?> _onClick;
 
-  final FutureOr<Uint8List?> Function(String url) _loadImage;
   Uint8List _image;
   int _imageHash;
   String? _imageUrl;
-  int _imageGeneration = 0;
 
   Uint8List get image => _image;
   set image(Uint8List value) {
     if (_imageUrl == null && identical(_image, value)) return;
-    _imageGeneration++;
     _imageUrl = null;
     _image = value;
     _imageHash = value.hashCode;
     mutations.notifyMutated();
   }
 
+  /// The image URL; null when built from bytes or after [image] was set.
+  ///
+  /// Setting it makes [image] transparent until the image arrives. A failed
+  /// load stays transparent; a result for an older URL is dropped.
   String? get imageUrl => _imageUrl;
   set imageUrl(String? value) {
     if (_imageUrl == value) return;
-    final generation = ++_imageGeneration;
     _imageUrl = value;
-    if (value != null) {
-      _image = UrlImageDrawable(value, null).bitmap;
-      _imageHash = overlayValueHash(value);
-    }
-    mutations.notifyMutated();
-    if (value != null) unawaited(_finishImage(value, generation));
-  }
-
-  Future<void> _finishImage(String url, int generation) async {
-    Uint8List? loaded;
-    try {
-      loaded = await _loadImage(url);
-    } on Exception {
+    if (value == null) {
+      mutations.notifyMutated();
       return;
     }
-    if (loaded == null || generation != _imageGeneration) return;
-    _image = UrlImageDrawable(url, loaded).bitmap;
-    _imageHash = combineOverlayHashes([overlayValueHash(url), loaded.hashCode]);
+    _image = UrlImageDrawable(value, null).bitmap;
+    _imageHash = overlayValueHash(value);
     mutations.notifyMutated();
+    RemoteImageLoader.load(value, (bitmap) {
+      if (bitmap != null && _imageUrl == value) {
+        _image = UrlImageDrawable(value, bitmap).bitmap;
+        _imageHash =
+            combineOverlayHashes([overlayValueHash(value), bitmap.hashCode]);
+        mutations.notifyMutated();
+      }
+    });
   }
 
   GeoRectBounds get bounds => _bounds.value;
@@ -195,7 +182,6 @@ class GroundImageState implements ComponentState {
       tileSize: tileSize ?? this.tileSize,
       clickable: clickable ?? this.clickable,
       id: id,
-      loadImage: _loadImage,
       imageHash: url == null ? null : overlayValueHash(url),
       extra: identical(extra, _CopyArgument.omitted) ? this.extra : extra,
       onClick: identical(onClick, _omittedHandler) ? this.onClick : onClick,

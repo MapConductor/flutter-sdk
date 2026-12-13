@@ -17,9 +17,9 @@ void main() {
             File('test/shapetile/gl_shape_scene.json').readAsStringSync())
         as Map<String, dynamic>;
     final scene = GlShapeScene(64)
-      ..addCircle(10, 10, 3, 2, 0x809933FF, 0xFF113355)
-      ..addCircle(40, 40, 1, 1, -1, 0, kind: 1)
-      ..addCircle(-50, -50, 1, 1, -1, 0)
+      ..addCircle(10, 10, 3, 2, 0x809933FF, 0xFF113355, 0)
+      ..addCircle(40, 40, 1, 1, -1, 0, 1)
+      ..addCircle(-50, -50, 1, 1, -1, 0, 0)
       ..addPolygon([
         Float32List.fromList([4, 4, 24, 4, 24, 24, 4, 24]),
         Float32List.fromList([8, 8, 8, 12, 12, 8])
@@ -65,7 +65,7 @@ void main() {
     final scene = GlShapeScene(64, orderedCircles: true);
     final buffer = scene.circles;
     for (int i = 0; i < 200; i++) {
-      scene.addCircle(10, 10, 3, 1, -1, 0);
+      scene.addCircle(10, 10, 3, 1, -1, 0, 0);
     }
     expect(buffer.size, 200 * GlShapeScene.CIRCLE_FLOATS);
     expect(scene.finish().finish().batches.single.circles, (0, 200));

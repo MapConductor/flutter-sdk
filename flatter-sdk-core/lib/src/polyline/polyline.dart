@@ -116,8 +116,8 @@ class PolylineState implements ComponentState {
   }
 
   PolylineState copy({
-    String? id,
     List<GeoPointInterface>? points,
+    String? id,
     Color? strokeColor,
     double? strokeWidth,
     bool? geodesic,

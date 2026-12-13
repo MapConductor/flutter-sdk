@@ -31,8 +31,7 @@ class PolygonTilePainter extends ShapeTilePainter<TilePolygon, TileShape> {
     switch (shape) {
       case PolygonTileDot(:final x, :final y):
         scene.addCircle((x - originX) * r, (y - originY) * r, r, r,
-            item.fillVisible ? item.fill : item.stroke, 0,
-            kind: 1);
+            item.fillVisible ? item.fill : item.stroke, 0, 1);
       case PolygonTileRings(:final rings, :final outlined):
         final fill = item.fillVisible ? item.fill : 0;
         final outline = outlined && item.strokeVisible ? item.stroke : 0;

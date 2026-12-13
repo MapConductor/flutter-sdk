@@ -33,9 +33,9 @@ class _Renderer extends AbstractMarkerOverlayRenderer<String> {
   final positions = <GeoPoint>[];
   final events = <String>[];
   @override
-  List<String?> onAdd(List<MarkerAddParams> data) => [];
+  List<String?> onAdd(List<MarkerOverlayRendererInterfaceAddParamsInterface> data) => [];
   @override
-  List<String?> onChange(List<MarkerChangeParams<String>> data) => [];
+  List<String?> onChange(List<MarkerOverlayRendererInterfaceChangeParamsInterface<String>> data) => [];
   @override
   void onRemove(List<MarkerEntityInterface<String>> data) {}
   @override

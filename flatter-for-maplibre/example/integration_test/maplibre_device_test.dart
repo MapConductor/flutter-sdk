@@ -326,7 +326,7 @@ void main() {
       lessThan(withCircleTiles.indexOf('circle-layer')),
     );
 
-    await controller.cameraMove(
+    await controller.handleMoveCamera(
       MapCameraPosition(position: east, zoom: 15, bearing: 25),
     );
     for (
