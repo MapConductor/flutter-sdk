@@ -96,6 +96,14 @@ mixin _MapLibreViewControllerStyle on _MapLibreControllerBase {
 
         holder.styleLoaded = true;
 
+        // android-sdk の setupStyle と同じく、グループ（クラスタリングなど）の
+        // 層を本体のマーカーの後に同じ帯の鍵で載せ直す。
+        for (final renderer in _markerGroupRenderers) {
+          renderer.resetStyle();
+          await renderer.ensureStyleImages();
+          await _addMarkerGroupLayers(renderer);
+        }
+
         // Force redraw after adding layers
         await _markerRenderer.redraw();
         await _markerRenderer.drawDragLayer();
@@ -108,6 +116,35 @@ mixin _MapLibreViewControllerStyle on _MapLibreControllerBase {
         await _groundController.reapplyStyle();
         if (!_disposed && notify) notifyStyleLoaded();
       });
+
+  /// The renderers of the registered groups, the main markers' excluded.
+  List<MapLibreMarkerOverlayRenderer> get _markerGroupRenderers => [
+    for (final controller in markerEventControllers)
+      if (controller.renderer case final MapLibreMarkerOverlayRenderer renderer
+          when !identical(renderer, _markerRenderer))
+        renderer,
+  ];
+
+  /// グループのソースと層（通常とドラッグ）を足して描き直す。android-sdk の
+  /// `registerMarkerEventController` / `setupStyle` の同じ手順。
+  Future<void> _addMarkerGroupLayers(
+    MapLibreMarkerOverlayRenderer renderer,
+  ) async {
+    await ensureGeoJsonSource(renderer.markerLayer.sourceId);
+    await MapLibreOverlayStacking.add(
+      map,
+      renderer.markerLayer.layer,
+      MapLibreOverlayStacking.key(OverlayKind.Marker),
+    );
+    await ensureGeoJsonSource(renderer.dragLayer.sourceId);
+    await MapLibreOverlayStacking.add(
+      map,
+      renderer.dragLayer.layer,
+      MapLibreOverlayStacking.MARKER_DRAG,
+    );
+    await renderer.redraw();
+    await renderer.drawDragLayer();
+  }
 
   /// ポリゴンの z 順は**レイヤーを z 値ごとに用意して**表現する。MapLibre には
   /// フィーチャー単位の z 指定が無く、レイヤーの並び順だけが順序を決めるため。

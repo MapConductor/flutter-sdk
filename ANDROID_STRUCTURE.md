@@ -12,10 +12,11 @@
 | android-icons-jp | 1 | 1 | 0 |
 | android-icons-us | 1 | 1 | 0 |
 | android-icons-weather | 1 | 1 | 0 |
+| android-marker-clustering | 17 | 17 | 0 |
 
 ## 型名の照合
 
-行頭から始まる単一行の型宣言を抽出します。Kotlin の private 宣言、入れ子の型、関数は対象外です。型別名を含みます。「同ファイルに同名の値」は Kotlin の object などを Dart の const または final で表現している候補です。同名の候補は SDK の3パッケージから検索します。型の用途や公開範囲は手動確認が必要です。
+行頭から始まる単一行の型宣言を抽出します。Kotlin の private 宣言、入れ子の型、関数は対象外です。型別名を含みます。「同ファイルに同名の値」は Kotlin の object などを Dart の const または final で表現している候補です。同名の候補は SDK の4パッケージから検索します。型の用途や公開範囲は手動確認が必要です。
 
 | Android | 対応ファイル内 | 同ファイルに同名の値 | 他ファイルに同名あり | 同名なし |
 | --- | ---: | ---: | ---: | ---: |
@@ -25,6 +26,7 @@
 | android-icons-jp | 1 | 0 | 0 | 0 |
 | android-icons-us | 1 | 0 | 0 | 0 |
 | android-icons-weather | 1 | 0 | 0 | 0 |
+| android-marker-clustering | 25 | 0 | 0 | 0 |
 
 
 ### 型名または配置が異なる候補
@@ -320,3 +322,25 @@
 | Kotlin | Dart | 配置 | Kotlin の型名 |
 | --- | --- | --- | --- |
 | [`weather/WeatherMapIcons.kt`](../android-sdk/android-icons-weather/src/main/java/com/mapconductor/icons/weather/WeatherMapIcons.kt) | [`flatter-icons/lib/src/icons/weather/weather_map_icons.dart`](flatter-icons/lib/src/icons/weather/weather_map_icons.dart) | 同じ配置 | `WeatherMapIcons` |
+
+## android-marker-clustering
+
+| Kotlin | Dart | 配置 | Kotlin の型名 |
+| --- | --- | --- | --- |
+| [`ClusterBuilder.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterBuilder.kt) | [`flatter-marker-clustering/lib/src/cluster_builder.dart`](flatter-marker-clustering/lib/src/cluster_builder.dart) | 同じ配置 | `ClusterBuilder`, `ClusterCandidate`, `ClusterCell`, `MergedCluster` |
+| [`ClusterComponents.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterComponents.kt) | [`flatter-marker-clustering/lib/src/cluster_components.dart`](flatter-marker-clustering/lib/src/cluster_components.dart) | 同じ配置 | `ClusterComponents` |
+| [`ClusterDebugHullPolygons.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterDebugHullPolygons.kt) | [`flatter-marker-clustering/lib/src/cluster_debug_hull_polygons.dart`](flatter-marker-clustering/lib/src/cluster_debug_hull_polygons.dart) | 同じ配置 |  |
+| [`ClusterGeometry.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterGeometry.kt) | [`flatter-marker-clustering/lib/src/cluster_geometry.dart`](flatter-marker-clustering/lib/src/cluster_geometry.dart) | 同じ配置 | `ClusterGeometry` |
+| [`ClusterMarkerAnimator.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterMarkerAnimator.kt) | [`flatter-marker-clustering/lib/src/cluster_marker_animator.dart`](flatter-marker-clustering/lib/src/cluster_marker_animator.dart) | 同じ配置 | `AnimatedMove`, `ClusterMarkerAnimator` |
+| [`ClusterMarkerRenderer.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterMarkerRenderer.kt) | [`flatter-marker-clustering/lib/src/cluster_marker_renderer.dart`](flatter-marker-clustering/lib/src/cluster_marker_renderer.dart) | 同じ配置 | `ClusterMarkerRenderer` |
+| [`ClusterPlanner.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterPlanner.kt) | [`flatter-marker-clustering/lib/src/cluster_planner.dart`](flatter-marker-clustering/lib/src/cluster_planner.dart) | 同じ配置 | `ClusterPlan`, `ClusterPlanCache`, `ClusterPlanner`, `PlannedCluster`, `PlannedEntry`, `PositionFingerPrint` |
+| [`ClusterRenderScheduler.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterRenderScheduler.kt) | [`flatter-marker-clustering/lib/src/cluster_render_scheduler.dart`](flatter-marker-clustering/lib/src/cluster_render_scheduler.dart) | 同じ配置 | `ClusterRenderScheduler` |
+| [`ClusterRenderState.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/ClusterRenderState.kt) | [`flatter-marker-clustering/lib/src/cluster_render_state.dart`](flatter-marker-clustering/lib/src/cluster_render_state.dart) | 同じ配置 | `ClusterRenderState`, `ZoomChange` |
+| [`MarkerCluster.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/MarkerCluster.kt) | [`flatter-marker-clustering/lib/src/marker_cluster.dart`](flatter-marker-clustering/lib/src/marker_cluster.dart) | 同じ配置 | `MarkerCluster`, `MarkerClusterDebugInfo`, `SpiderfyLeg` |
+| [`MarkerClusterGroup.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/MarkerClusterGroup.kt) | [`flatter-marker-clustering/lib/src/marker_cluster_group.dart`](flatter-marker-clustering/lib/src/marker_cluster_group.dart) | 同じ配置 |  |
+| [`MarkerClusterGroupState.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/MarkerClusterGroupState.kt) | [`flatter-marker-clustering/lib/src/marker_cluster_group_state.dart`](flatter-marker-clustering/lib/src/marker_cluster_group_state.dart) | 同じ配置 | `MarkerClusterGroupState` |
+| [`MarkerClusterStrategy.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/MarkerClusterStrategy.kt) | [`flatter-marker-clustering/lib/src/marker_cluster_strategy.dart`](flatter-marker-clustering/lib/src/marker_cluster_strategy.dart) | 同じ配置 | `MarkerClusterStrategy` |
+| [`MarkerRenderingGroup.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/MarkerRenderingGroup.kt) | [`flatter-marker-clustering/lib/src/marker_rendering_group.dart`](flatter-marker-clustering/lib/src/marker_rendering_group.dart) | 同じ配置 |  |
+| [`SpiderfyController.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/SpiderfyController.kt) | [`flatter-marker-clustering/lib/src/spiderfy_controller.dart`](flatter-marker-clustering/lib/src/spiderfy_controller.dart) | 同じ配置 | `SpiderfyController` |
+| [`SpiderfyLayout.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/SpiderfyLayout.kt) | [`flatter-marker-clustering/lib/src/spiderfy_layout.dart`](flatter-marker-clustering/lib/src/spiderfy_layout.dart) | 同じ配置 | `SpiderfyLayout` |
+| [`SpiderfyLegPolylines.kt`](../android-sdk/android-marker-clustering/src/main/java/com/mapconductor/marker/clustering/SpiderfyLegPolylines.kt) | [`flatter-marker-clustering/lib/src/spiderfy_leg_polylines.dart`](flatter-marker-clustering/lib/src/spiderfy_leg_polylines.dart) | 同じ配置 |  |

@@ -346,6 +346,7 @@ void main(List<String> args) {
       'flatter-sdk-core',
       'flatter-icons',
       'flatter-for-maplibre',
+      'flatter-marker-clustering',
     ])
       ...files('$p/lib', '.dart'),
   ];
@@ -585,7 +586,7 @@ void main(List<String> args) {
   final report =
       '''# SDK メソッド照合
 
-Android の android-* 各 src/main 配下 ${kt.length} Kotlin ファイルと Flutter 3パッケージの lib 配下 ${sources.length} Dart ファイルを構文解析。Kotlin ${rows.length} 宣言、Dart ${dart.length} 宣言。ファイル対応は [構造表](ANDROID_STRUCTURE.md) の ${mapping.length} 組。対応外は未実装を意味しません。
+Android の android-* 各 src/main 配下 ${kt.length} Kotlin ファイルと Flutter 4パッケージの lib 配下 ${sources.length} Dart ファイルを構文解析。Kotlin ${rows.length} 宣言、Dart ${dart.length} 宣言。ファイル対応は [構造表](ANDROID_STRUCTURE.md) の ${mapping.length} 組。対応外は未実装を意味しません。
 
 | Android | ファイル | 宣言 | 正規化一致 | 非公開一致 | 差分・要確認 | 同名候補なし | ファイル対応外 |
 |---|---:|---:|---:|---:|---:|---:|---:|

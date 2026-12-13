@@ -202,8 +202,9 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         ? await requested.ready
         : requested;
     if (!mounted) return null;
-    final controller = MapLibreViewController(
-      map: native,
+    final controller = createMapLibreViewController(
+      native,
+      serviceRegistry: widget.state.serviceRegistry,
       onDesignRequested: (design) {
         if (mounted) widget.state.onMapDesignTypeChange(design);
       },
@@ -285,6 +286,16 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   }
 
   Future<void> _pending = Future.value();
+
+  /// The live contributions of [MapLibreMapView.content] (cluster groups and
+  /// other extensions), kept across rebuilds.
+  MapContentHost? _contentHost;
+  void _disposeContentHost() {
+    final host = _contentHost;
+    _contentHost = null;
+    if (host != null) unawaited(host.dispose());
+  }
+
   Future<void> _compose(MapLibreViewController controller) {
     return _pending = _pending.then(
       (_) => _run(() async {
@@ -295,7 +306,12 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         if (_needsComposition) return;
         final scope = MapLibreMapViewScope();
         widget.content?.call(scope);
-        await scope.apply(controller);
+        final host = _contentHost ??= MapContentHost(
+          controller: controller,
+          serviceRegistry: widget.state.serviceRegistry,
+          recompose: () => _compose(controller),
+        );
+        await scope.apply(controller, host: host);
       }),
     );
   }
@@ -338,7 +354,16 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
     if (!identical(oldWidget.state, widget.state)) {
       oldWidget.state.designChanged.removeListener(_designChanged);
       widget.state.designChanged.addListener(_designChanged);
-      if (controller != null) oldWidget.state.detachController(controller);
+      if (controller != null) {
+        oldWidget.state.detachController(controller);
+        // Extensions resolve services from the state's registry.
+        _disposeContentHost();
+        controller.markerRenderingRegistration?.dispose();
+        controller.markerRenderingRegistration = registerMarkerRenderingSupport(
+          controller,
+          widget.state.serviceRegistry,
+        );
+      }
       if (_announced && controller != null)
         widget.state.setController(controller);
       _registerStyleService();
@@ -352,6 +377,7 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
     _styleEffect.dispose();
     _saved.dispose();
     _cameraTick?.cancel();
+    _disposeContentHost();
     final controller = _controller;
     if (controller != null) widget.state.detachController(controller);
     _controller?.destroy();
@@ -425,6 +451,91 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
       );
     },
   );
+}
+
+/// android-sdk の `createMapLibreViewController`。コントローラを組み立て、
+/// [serviceRegistry] があれば [MarkerRenderingSupportKey] を登録する
+/// （クラスタリングなどの拡張はここから描画先を作る）。
+///
+/// android-sdk takes a holder; maplibre_gl's controller is what a Flutter
+/// map view has, so this takes it and the controller builds its holder. The
+/// registration is disposed with the controller.
+MapLibreViewController createMapLibreViewController(
+  ml.MapLibreMapController map, {
+  MarkerTilingOptions markerTiling = MarkerTilingOptions.Default,
+  MutableMapServiceRegistry? serviceRegistry,
+  MarkerIconInterface defaultMarkerIcon = const MapLibreDefaultMarkerIcon(),
+  CircleTilingOptions circleTiling = CircleTilingOptions.Default,
+  PolygonTilingOptions polygonTiling = PolygonTilingOptions.Default,
+  PolylineTilingOptions polylineTiling = PolylineTilingOptions.Default,
+  LocalTileServer? tileServer,
+  double initialTilt = 0,
+  void Function(MapUISettings)? onUISettings,
+  void Function(CameraRestriction?)? onCameraRestriction,
+  MapLibreDesignTypeChangeHandler? onDesignRequested,
+}) {
+  final mapController = MapLibreViewController(
+    map: map,
+    defaultMarkerIcon: defaultMarkerIcon,
+    markerTiling: markerTiling,
+    circleTiling: circleTiling,
+    polygonTiling: polygonTiling,
+    polylineTiling: polylineTiling,
+    tileServer: tileServer,
+    initialTilt: initialTilt,
+    onUISettings: onUISettings,
+    onCameraRestriction: onCameraRestriction,
+    onDesignRequested: onDesignRequested,
+  );
+  if (serviceRegistry != null) {
+    mapController.markerRenderingRegistration = registerMarkerRenderingSupport(
+      mapController,
+      serviceRegistry,
+    );
+  }
+  return mapController;
+}
+
+/// Registers [mapController]'s [MarkerRenderingSupport] into [registry].
+MapServiceRegistration registerMarkerRenderingSupport(
+  MapLibreViewController mapController,
+  MutableMapServiceRegistry registry,
+) => registry.register(
+  MarkerRenderingSupportKey,
+  _MapLibreMarkerRenderingSupport(mapController),
+);
+
+class _MapLibreMarkerRenderingSupport
+    extends MarkerRenderingSupport<MapLibreActualMarker> {
+  _MapLibreMarkerRenderingSupport(this.mapController);
+
+  final MapLibreViewController mapController;
+
+  @override
+  MarkerOverlayRendererInterface<MapLibreActualMarker> createMarkerRenderer(
+    MarkerRenderingStrategyInterface<MapLibreActualMarker> strategy,
+  ) => mapController.createMarkerRenderer(strategy);
+
+  @override
+  MarkerEventControllerInterface<MapLibreActualMarker>
+  createMarkerEventController(
+    StrategyMarkerController<MapLibreActualMarker> controller,
+    MarkerOverlayRendererInterface<MapLibreActualMarker> renderer,
+  ) => mapController.createMarkerEventController(controller, renderer);
+
+  @override
+  void registerMarkerEventController(
+    MarkerEventControllerInterface<MapLibreActualMarker> controller,
+  ) => mapController.registerMarkerEventController(controller);
+
+  @override
+  void unregisterMarkerEventController(
+    MarkerEventControllerInterface<MapLibreActualMarker> controller,
+  ) => unawaited(mapController.unregisterMarkerEventController(controller));
+
+  @override
+  void onMarkerRenderingReady() =>
+      unawaited(mapController.sendInitialCameraUpdate());
 }
 
 MapLibreMarkerController getMarkerController(

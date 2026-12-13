@@ -59,7 +59,9 @@ class MapLibreMarkerOverlayRenderer
 
   /// Style image ids by bitmap. maplibre_gl takes PNG bytes per id.
   final _images = Map<BitmapIcon, String>.identity();
-  var _nextImageId = 0;
+  // Shared by every renderer: a map's style images are one namespace, and
+  // each strategy group (clustering) has a renderer of its own.
+  static var _nextImageId = 0;
 
   /// The bitmap each native marker shows, for the animation overlay.
   final _bitmaps = <String, BitmapIcon>{};

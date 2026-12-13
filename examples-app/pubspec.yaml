@@ -10,6 +10,8 @@ dependencies:
   maplibre_gl: ^0.28.1
   flatter_for_maplibre:
     path: ../flatter-for-maplibre
+  flatter_marker_clustering:
+    path: ../flatter-marker-clustering
   xml: ^6.6.1
   archive: ^4.7.1
 dev_dependencies:

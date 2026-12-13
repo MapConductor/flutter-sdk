@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'sections.dart';
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart';
+import 'package:flatter_marker_clustering/flatter_marker_clustering.dart';
 import 'package:flutter/services.dart'
     show rootBundle, MethodChannel, PlatformException;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -41,6 +42,9 @@ part 'pages/map/basic/store_info_view.dart';
 part 'pages/map/basic/store_map_component.dart';
 part 'pages/map/basic/store_map_page_view_model.dart';
 part 'pages/map/basic/store_map_page.dart';
+part 'pages/marker/postofficecluster/marker_cluster_map_component.dart';
+part 'pages/marker/postofficecluster/marker_cluster_map_page.dart';
+part 'pages/marker/postofficecluster/marker_cluster_map_page_view_model.dart';
 
 void main() => runApp(const Examples());
 
@@ -57,7 +61,11 @@ class Examples extends StatelessWidget {
     home: const StoreMapPage(),
     routes: {
       for (final id in catalog.keys)
-        '/$id': (_) => id == 'map-basic' ? const StoreMapPage() : Demo(id),
+        '/$id': (_) => switch (id) {
+          'map-basic' => const StoreMapPage(),
+          'marker-postoffice-cluster' => const MarkerClusterMapPage(),
+          _ => Demo(id),
+        },
     },
   );
 }
@@ -96,9 +104,7 @@ MapCameraPosition initial(String id) {
     ),
     'geojson-basic' => (25.255377, 55.3089185, 13.0),
     'pmtiles' => (43.7696, 11.2558, 14.0),
-    'marker-postoffice' ||
-    'marker-postoffice-cluster' ||
-    'heatmap-overlay' => (35.68049, 139.76669, 10.0),
+    'marker-postoffice' || 'heatmap-overlay' => (35.68049, 139.76669, 10.0),
     'gbif-japan' => (36.5, 137.5, 5.0),
     'polygon-geodesic' => (30.0, 0.0, 1.0),
     'circle' => (21.382314, -157.933097, 3.0),
@@ -189,7 +195,6 @@ class DemoState extends State<Demo> {
   String status = 'Loading…';
   GeoPoint? tappedPoint;
   int projectionSequence = 0;
-  int clusterRevision = 0;
   int bostonArea = 0;
   int count = 0, variant = 0;
   final layerIds = <String>[];
@@ -224,7 +229,6 @@ class DemoState extends State<Demo> {
   bool get sync => id == 'map-camerasync';
   bool get bulk => const {
     'marker-postoffice',
-    'marker-postoffice-cluster',
     'marker-streettree',
     'boston-buildings',
     'boston-roads',
@@ -370,8 +374,6 @@ class DemoState extends State<Demo> {
     timer?.cancel();
     timer = Timer(Duration(milliseconds: id == "gbif-japan" ? 250 : 80), () {
       if (!mounted) return;
-      if (id == 'marker-postoffice-cluster' && alternate)
-        unawaited(debugClusters().catchError(fail));
       if (id == 'marker-streettree' || id == 'geojson-layer') {
         unawaited(run(() => drawData(reload: true)));
       }

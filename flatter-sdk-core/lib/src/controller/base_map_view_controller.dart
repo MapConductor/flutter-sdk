@@ -186,6 +186,16 @@ abstract class BaseMapViewController extends MapViewControllerInterface
     }
   }
 
+  /// Removes [controller] registered with [registerOverlayController] and
+  /// destroys it. A Dart addition: android-sdk never unregisters, but a
+  /// Flutter extension (a cluster group) leaves the map when a rebuild stops
+  /// declaring it.
+  void unregisterOverlayController(
+      OverlayControllerInterface<Object?, Object?> controller) {
+    if (!_overlayControllers.remove(controller)) return;
+    controller.destroy();
+  }
+
   /// Clears every registered [StrategyMarkerController] (markers drawn by a
   /// strategy such as clustering). Providers call it from `clearOverlays()`:
   /// extension modules register these, so the provider does not hold them.

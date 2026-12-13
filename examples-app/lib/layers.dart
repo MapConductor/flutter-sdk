@@ -7,9 +7,7 @@ extension Layers on DemoState {
       'boston-roads' ||
       'boston-buildings' => 'Overture Maps · TomTom · ODbL / Analyze Boston',
       'gbif-japan' => 'GBIF.org',
-      'marker-postoffice' ||
-      'marker-postoffice-cluster' ||
-      'heatmap-overlay' => '国土数値情報 郵便局データ',
+      'marker-postoffice' || 'heatmap-overlay' => '国土数値情報 郵便局データ',
       'geojson-layer' => '国土数値情報 鉄道データ',
       'marker-streettree' => '東京都 街路樹',
       'raster-layer' =>
@@ -102,21 +100,7 @@ extension Layers on DemoState {
     if (reload) {
       await map.setGeoJsonSource('data', data);
     } else {
-      final cluster = id == 'marker-postoffice-cluster';
-      if (cluster) {
-        await map.addSource(
-          'data',
-          ml.GeojsonSourceProperties(
-            data: data,
-            cluster: true,
-            clusterRadius: 80,
-            clusterMinPoints: 3,
-            clusterMaxZoom: 14,
-          ),
-        );
-      } else {
-        await map.addGeoJsonSource('data', data);
-      }
+      await map.addGeoJsonSource('data', data);
       final types = rows.map((r) => r['geometry']['type']).toSet();
       if (id == 'heatmap-overlay') {
         await map.addHeatmapLayer(
@@ -208,7 +192,7 @@ extension Layers on DemoState {
         }
         if (types.contains('Point')) {
           if (id.startsWith('marker-postoffice')) {
-            await officeSymbols(cluster);
+            await officeSymbols();
           } else {
             final radius = id == 'marker-streettree' ? 5 : 4;
             await map.addCircleLayer(
@@ -273,7 +257,7 @@ extension Layers on DemoState {
             );
             return;
           }
-          if (inspectionPage && !props.containsKey('point_count')) {
+          if (inspectionPage) {
             details = props;
             if (id.startsWith('marker-')) {
               inspected = geoPoint(location);
@@ -282,16 +266,8 @@ extension Layers on DemoState {
             refresh();
             return;
           }
-          if (props.containsKey('point_count')) {
-            state.moveCameraTo(
-              MapCameraPosition(
-                position: geoPoint(location),
-                zoom: state.cameraPosition.zoom + 2,
-              ),
-            );
-          }
           message(
-            '${props["name"] ?? props["N02_003"] ?? props["point_count"] ?? fid} ${props["address"] ?? ""}',
+            '${props["name"] ?? props["N02_003"] ?? fid} ${props["address"] ?? ""}',
           );
         } catch (e, s) {
           fail(e, s);
@@ -491,23 +467,6 @@ extension DataPanel on DemoState {
   bool get inspectionPage =>
       bulk && !id.startsWith('boston') && id != 'gbif-japan';
   Widget inspectionPanel() {
-    if (id == 'marker-postoffice-cluster')
-      return Row(
-        children: [
-          const Text('Controls'),
-          Switch(
-            value: alternate,
-            onChanged: ready
-                ? (v) {
-                    alternate = v;
-                    refresh();
-                    unawaited(debugClusters().catchError(fail));
-                  }
-                : null,
-          ),
-          const Text('debug'),
-        ],
-      );
     if (id == 'heatmap-overlay' ||
         id == 'geojson-basic' ||
         id.startsWith('marker-'))
@@ -724,23 +683,17 @@ extension OriginalControls on DemoState {
 }
 
 extension PostOfficeLayers on DemoState {
-  Future<void> officeSymbols(bool cluster) async {
-    for (final name in ['postoffice', if (cluster) 'cluster_red']) {
-      final data = await rootBundle.load(
-        name == 'postoffice'
-            ? 'assets/postoffice.webp'
-            : 'assets/cluster_red.png',
-      );
-      final codec = await ui.instantiateImageCodec(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        targetWidth: name == 'postoffice' ? 72 : 144,
-      );
-      final image = (await codec.getNextFrame()).image;
-      final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      await map.addImage(name, png!.buffer.asUint8List(), false, 3);
-      image.dispose();
-      codec.dispose();
-    }
+  Future<void> officeSymbols() async {
+    final data = await rootBundle.load('assets/postoffice.webp');
+    final codec = await ui.instantiateImageCodec(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      targetWidth: 72,
+    );
+    final image = (await codec.getNextFrame()).image;
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    await map.addImage('postoffice', png!.buffer.asUint8List(), false, 3);
+    image.dispose();
+    codec.dispose();
     await map.addSymbolLayer(
       'data',
       'offices',
@@ -749,111 +702,7 @@ extension PostOfficeLayers on DemoState {
         iconAllowOverlap: true,
         iconAnchor: 'bottom',
       ),
-      filter: cluster
-          ? [
-              '!',
-              ['has', 'point_count'],
-            ]
-          : null,
     );
     layerIds.add('offices');
-    if (cluster) {
-      const count = ['get', 'point_count'];
-      await map.addSymbolLayer(
-        'data',
-        'groups',
-        const ml.SymbolLayerProperties(
-          iconImage: 'cluster_red',
-          iconAllowOverlap: true,
-          textAllowOverlap: true,
-          textColor: '#ffffff',
-          textSize: 13,
-          textField: [
-            'case',
-            ['>', count, 1000],
-            '1k+',
-            ['>', count, 200],
-            '200+',
-            ['>', count, 100],
-            '100+',
-            ['to-string', count],
-          ],
-        ),
-        filter: ['has', 'point_count'],
-      );
-      layerIds.add('groups');
-    }
   }
-
-  Future<void> debugClusters() async {
-    final epoch = ++clusterRevision;
-    if (!alternate) {
-      await c.compositionPolygons([]);
-      return;
-    }
-    final size = c.holder.size!;
-    final features = await map.queryRenderedFeaturesInRect(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      ['groups'],
-      null,
-    );
-    final polys = <PolygonState>[];
-    final seen = <int>{};
-    for (final feature in features) {
-      if (!mounted || epoch != clusterRevision) return;
-      final p = feature['properties'];
-      final key = (p['cluster_id'] as num).toInt();
-      if (!seen.add(key)) continue;
-      final leaves = await map.getClusterLeaves(
-        'data',
-        key,
-        limit: (p['point_count'] as num).toInt(),
-      );
-      final points = [
-        for (final leaf in leaves)
-          GeoPoint.fromLatLong(
-            (leaf['geometry']['coordinates'][1] as num).toDouble(),
-            (leaf['geometry']['coordinates'][0] as num).toDouble(),
-          ),
-      ];
-      final hull = officeHull(points);
-      if (hull.length >= 3)
-        polys.add(
-          PolygonState(
-            id: 'cluster-$key',
-            points: hull,
-            fillColor: Color(0x22ff0000),
-            strokeColor: Color(0xffff0000),
-            strokeWidth: 1,
-            clickable: false,
-          ),
-        );
-    }
-    if (mounted && epoch == clusterRevision) await c.compositionPolygons(polys);
-  }
-}
-
-List<GeoPoint> officeHull(List<GeoPoint> points) {
-  points.sort(
-    (a, b) => a.longitude == b.longitude
-        ? a.latitude.compareTo(b.latitude)
-        : a.longitude.compareTo(b.longitude),
-  );
-  List<GeoPoint> half(Iterable<GeoPoint> seq) {
-    final chain = <GeoPoint>[];
-    for (final p in seq) {
-      while (chain.length >= 2) {
-        final a = chain[chain.length - 2], b = chain.last;
-        if ((b.longitude - a.longitude) * (p.latitude - a.latitude) >
-            (b.latitude - a.latitude) * (p.longitude - a.longitude))
-          break;
-        chain.removeLast();
-      }
-      chain.add(p);
-    }
-    if (chain.isNotEmpty) chain.removeLast();
-    return chain;
-  }
-
-  return [...half(points), ...half(points.reversed)];
 }

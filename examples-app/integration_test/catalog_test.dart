@@ -1,7 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart'
-    show mapLibreLatLng, GeoPoint, InfoBubble, DefaultMarkerIcon;
+    show
+        mapLibreLatLng,
+        GeoPoint,
+        InfoBubble,
+        DefaultMarkerIcon,
+        MapCameraPosition,
+        MarkerEntityInterface,
+        OverlayKind,
+        StrategyMarkerController;
+import 'package:flatter_marker_clustering/flatter_marker_clustering.dart'
+    show MarkerCluster;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +34,9 @@ void main() {
           debugPrint(
             'PASS map-basic Hawaii · 25 stores · selection and dismissal',
           );
+        } else if (id == 'marker-postoffice-cluster') {
+          final summary = await testPostOfficeCluster(tester, live);
+          debugPrint('PASS marker-postoffice-cluster $summary');
         } else {
           await tester.pumpWidget(
             MaterialApp(
@@ -172,19 +185,6 @@ void main() {
               () => s.offline && !s.busy && s.archives!.hits['whitney']! > hits,
             );
           } else if (s.inspectionPage) {
-            if (id == 'marker-postoffice-cluster') {
-              check(
-                ids.contains('groups') && ids.contains('offices'),
-                'cluster groups',
-              );
-              await tester.tap(find.byType(Switch));
-              await tester.pumpAndSettle();
-              check(s.alternate, 'debug enabled');
-              await s.debugClusters();
-              await tester.tap(find.byType(Switch));
-              await tester.pumpAndSettle();
-            }
-
             if (id.startsWith('marker-postoffice') || id == 'heatmap-overlay')
               check(s.count == 24526, 'post offices');
             if (id == 'kml-layer' || id == 'geojson-layer')
@@ -542,4 +542,148 @@ Future<void> testStores(WidgetTester tester, bool live) async {
   await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 500));
   expect(find.text('MapConductor Demo'), findsOneWidget);
+}
+
+/// The clustering page on flatter-marker-clustering: 24,526 post offices
+/// clustered by MarkerClusterGroup, expanding on zoom, cluster taps zooming
+/// in, singles opening their bubble and the debug hulls toggling.
+Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
+  final key = GlobalKey<MarkerClusterMapPageState>();
+  await tester.pumpWidget(
+    MaterialApp(home: MarkerClusterMapPage(key: key, local: !live)),
+  );
+  final page = key.currentState!;
+  final model = page.model;
+  Future<void> until(bool Function() condition, String why,
+      [int ticks = 300]) async {
+    for (var i = 0; i < ticks && !condition(); i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final error = page.component?.error;
+    if (error != null) throw StateError('$error');
+    if (!condition()) throw StateError('timeout: $why');
+  }
+
+  await until(
+    () =>
+        model.markerList.value.length == 24526 && !model.isDataLoading.value,
+    'post offices',
+  );
+  final c = page.component!.controller!;
+  StrategyMarkerController<Object?> group() => c
+      .overlayControllersOf(OverlayKind.Marker)
+      .whereType<StrategyMarkerController<Object?>>()
+      .single;
+  List<MarkerEntityInterface<Object?>> rendered(String prefix) => group()
+      .markerManager
+      .allEntities()
+      .where((e) => e.isRendered && e.state.id.startsWith(prefix))
+      .toList();
+  int zoomOf(String clusterId) => int.parse(clusterId.split('_')[1]);
+
+  await until(
+    () => rendered('cluster_').length > 3 &&
+        rendered('cluster_').every((e) => zoomOf(e.state.id) == 10),
+    'clusters at zoom 10',
+  );
+  final atTen = rendered('cluster_');
+  final counts = [
+    for (final e in atTen) (e.state.extra! as MarkerCluster).count,
+  ];
+  if (counts.any((n) => n < 3)) throw StateError('minClusterSize: $counts');
+  // Far fewer markers than post offices on screen: clustering happened.
+  final drawnAtTen = group().markerManager.allEntities().length;
+  if (drawnAtTen > 2000) throw StateError('not clustered: $drawnAtTen');
+
+  // The group draws through its own layer, and MapLibre renders it.
+  final ids = (await c.map.getLayerIds()).whereType<String>();
+  final layer = ids.firstWhere(
+    (id) => id.startsWith('markers-layer-'),
+    orElse: () => throw StateError('no group layer: $ids'),
+  );
+  final size = c.holder.size!;
+  var features = <dynamic>[];
+  for (var i = 0; i < 50 && features.isEmpty; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    features = await c.map.queryRenderedFeaturesInRect(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      [layer],
+      null,
+    );
+  }
+  if (!features.any((f) => '${f['id']}'.startsWith('marker-cluster_'))) {
+    throw StateError('no rendered cluster features: ${features.length}');
+  }
+
+  // A cluster tap zooms in on its members (onClusterClick).
+  final center = c.holder.size!.center(Offset.zero);
+  Future<double> distanceToCenter(MarkerEntityInterface<Object?> e) async =>
+      ((await c.holder.toScreenOffsetAsync(e.state.position)) - center)
+          .distance;
+  var target = atTen.first;
+  var best = double.infinity;
+  for (final e in atTen) {
+    final d = await distanceToCenter(e);
+    if (d < best) {
+      best = d;
+      target = e;
+    }
+  }
+  final pt = await c.holder.toScreenOffsetAsync(target.state.position);
+  await c.tap(math.Point(pt.dx, pt.dy), mapLibreLatLng(target.state.position));
+  final state = model.mapViewState!;
+  await until(() => state.cameraPosition.zoom > 11.9, 'cluster tap zoom');
+
+  // Expanding on zoom: the clusters are rebuilt for the new zoom and split.
+  await until(
+    () =>
+        rendered('cluster_').isNotEmpty &&
+        rendered('cluster_').every((e) => zoomOf(e.state.id) == 12),
+    'clusters at zoom 12',
+  );
+  state.moveCameraTo(
+    MapCameraPosition(
+      position: const GeoPoint.fromLatLong(35.681236, 139.767125),
+      zoom: 16,
+    ),
+  );
+  await until(
+    () => rendered('postoffice-').length >= 3,
+    'single post offices at zoom 16',
+  );
+  final singles = rendered('postoffice-').length;
+
+  // A single opens its bubble.
+  final single = rendered('postoffice-').first;
+  final sp = await c.holder.toScreenOffsetAsync(single.state.position);
+  await c.tap(math.Point(sp.dx, sp.dy), mapLibreLatLng(single.state.position));
+  await until(
+    () => find.byType(InfoBubble).evaluate().isNotEmpty,
+    'post office bubble',
+    40,
+  );
+  final office = single.state.extra! as PostOffice;
+  if (find.text(office.name).evaluate().isEmpty) {
+    throw StateError('bubble text ${office.name}');
+  }
+
+  // Debug hulls: back to zoom 10, switch on, hull polygons appear.
+  state.moveCameraTo(MarkerClusterMapPageViewModel.initCameraPosition);
+  await until(
+    () =>
+        rendered('cluster_').length > 3 &&
+        rendered('cluster_').every((e) => zoomOf(e.state.id) == 10),
+    'clusters at zoom 10 again',
+  );
+  await tester.tap(find.byType(Switch));
+  await tester.pump();
+  bool hulls() => rendered('cluster_').any(
+        (e) => c.hasOverlay(OverlayKind.Polygon, 'cluster-hull-${e.state.id}'),
+      );
+  await until(hulls, 'debug hulls');
+  await tester.tap(find.byType(Switch));
+  await tester.pump();
+  await until(() => !hulls(), 'debug hulls off');
+  return '${atTen.length} clusters at z10 ($drawnAtTen markers drawn), '
+      '$singles singles at z16';
 }

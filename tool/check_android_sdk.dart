@@ -47,12 +47,17 @@ void main(List<String> args) {
     'android-icons-jp': ('icons', 'flatter-icons/lib/src/icons'),
     'android-icons-us': ('icons', 'flatter-icons/lib/src/icons'),
     'android-icons-weather': ('icons', 'flatter-icons/lib/src/icons'),
+    'android-marker-clustering': (
+      'marker/clustering',
+      'flatter-marker-clustering/lib/src',
+    ),
   };
   final locations = <String, List<String>>{};
   for (final package in [
     'flatter-sdk-core',
     'flatter-icons',
     'flatter-for-maplibre',
+    'flatter-marker-clustering',
   ]) {
     final folder = '$package/lib/src';
     for (final path in index(folder, '.dart').values) {
@@ -138,7 +143,7 @@ void main(List<String> args) {
 
 ## 型名の照合
 
-行頭から始まる単一行の型宣言を抽出します。Kotlin の private 宣言、入れ子の型、関数は対象外です。型別名を含みます。「同ファイルに同名の値」は Kotlin の object などを Dart の const または final で表現している候補です。同名の候補は SDK の3パッケージから検索します。型の用途や公開範囲は手動確認が必要です。
+行頭から始まる単一行の型宣言を抽出します。Kotlin の private 宣言、入れ子の型、関数は対象外です。型別名を含みます。「同ファイルに同名の値」は Kotlin の object などを Dart の const または final で表現している候補です。同名の候補は SDK の4パッケージから検索します。型の用途や公開範囲は手動確認が必要です。
 
 | Android | 対応ファイル内 | 同ファイルに同名の値 | 他ファイルに同名あり | 同名なし |
 | --- | ---: | ---: | ---: | ---: |
