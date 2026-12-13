@@ -2,16 +2,16 @@
 
 `dart tool/check_android_sdk.dart` で差分を確認し、変更を確認した後に `--write` で再生成します。
 
-対象は下記モジュールの Kotlin 本体です。拡張子、大文字小文字、アンダースコアを除いて相対パスを照合します。Core の描画依存ファイルは別配置です。Dart 独自ファイル、API、実装内容、動作の一致は検査対象外です。
+対象は下記モジュールの Kotlin 本体です。拡張子、大文字小文字、アンダースコアを除いて相対パスを照合します。Dart 独自ファイル、API、実装内容、動作の一致は検査対象外です。
 
-| Android | 総数 | 同じ配置 | 別配置 | 対応なし |
-| --- | ---: | ---: | ---: | ---: |
-| android-sdk-core | 204 | 198 | 6 | 0 |
-| android-for-maplibre | 38 | 38 | 0 | 0 |
-| android-icons | 7 | 7 | 0 | 0 |
-| android-icons-jp | 1 | 1 | 0 | 0 |
-| android-icons-us | 1 | 1 | 0 | 0 |
-| android-icons-weather | 1 | 1 | 0 | 0 |
+| Android | 総数 | 同じ配置 | 対応なし |
+| --- | ---: | ---: | ---: |
+| android-sdk-core | 204 | 204 | 0 |
+| android-for-maplibre | 38 | 38 | 0 |
+| android-icons | 7 | 7 | 0 |
+| android-icons-jp | 1 | 1 | 0 |
+| android-icons-us | 1 | 1 | 0 |
+| android-icons-weather | 1 | 1 | 0 |
 
 ## 型名の照合
 
@@ -43,7 +43,7 @@
 
 | Kotlin | Dart | 配置 | Kotlin の型名 |
 | --- | --- | --- | --- |
-| [`BitmapIconCache.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/BitmapIconCache.kt) | [`flatter-icons/lib/src/marker/bitmap_icon_cache.dart`](flatter-icons/lib/src/marker/bitmap_icon_cache.dart) | 別配置 | `BitmapIconCache` |
+| [`BitmapIconCache.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/BitmapIconCache.kt) | [`flatter-sdk-core/lib/src/bitmap_icon_cache.dart`](flatter-sdk-core/lib/src/bitmap_icon_cache.dart) | 同じ配置 | `BitmapIconCache` |
 | [`Events.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/Events.kt) | [`flatter-sdk-core/lib/src/events.dart`](flatter-sdk-core/lib/src/events.dart) | 同じ配置 | `OnCameraMoveHandler`, `OnMapEventHandler`, `OnMapInitializedHandler`, `OnMapLoadedHandler` |
 | [`InternalMapConductorApi.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/InternalMapConductorApi.kt) | [`flatter-sdk-core/lib/src/internal_map_conductor_api.dart`](flatter-sdk-core/lib/src/internal_map_conductor_api.dart) | 同じ配置 | `InternalMapConductorApi` |
 | [`MathExt.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/MathExt.kt) | [`flatter-sdk-core/lib/src/math_ext.dart`](flatter-sdk-core/lib/src/math_ext.dart) | 同じ配置 |  |
@@ -125,17 +125,17 @@
 | [`map/VectorStyleMutationSupport.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/map/VectorStyleMutationSupport.kt) | [`flatter-sdk-core/lib/src/map/vector_style_mutation_support.dart`](flatter-sdk-core/lib/src/map/vector_style_mutation_support.dart) | 同じ配置 | `StyleMutationStore`, `VectorStyleMutationSupport`, `VectorStyleMutationSupportKey` |
 | [`map/VectorStyleSupport.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/map/VectorStyleSupport.kt) | [`flatter-sdk-core/lib/src/map/vector_style_support.dart`](flatter-sdk-core/lib/src/map/vector_style_support.dart) | 同じ配置 | `VectorStyleAsDesign`, `VectorStyleSupport`, `VectorStyleSupportKey` |
 | [`map/VisibleRegionBuilder.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/map/VisibleRegionBuilder.kt) | [`flatter-sdk-core/lib/src/map/visible_region_builder.dart`](flatter-sdk-core/lib/src/map/visible_region_builder.dart) | 同じ配置 |  |
-| [`marker/AbstractDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractDefaultIcon.kt) | [`flatter-icons/lib/src/marker/abstract_default_icon.dart`](flatter-icons/lib/src/marker/abstract_default_icon.dart) | 別配置 | `AbstractDefaultIcon` |
+| [`marker/AbstractDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractDefaultIcon.kt) | [`flatter-sdk-core/lib/src/marker/abstract_default_icon.dart`](flatter-sdk-core/lib/src/marker/abstract_default_icon.dart) | 同じ配置 | `AbstractDefaultIcon` |
 | [`marker/AbstractMarkerController.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractMarkerController.kt) | [`flatter-sdk-core/lib/src/marker/abstract_marker_controller.dart`](flatter-sdk-core/lib/src/marker/abstract_marker_controller.dart) | 同じ配置 | `AbstractMarkerController` |
 | [`marker/AbstractMarkerOverlayRenderer.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractMarkerOverlayRenderer.kt) | [`flatter-sdk-core/lib/src/marker/abstract_marker_overlay_renderer.dart`](flatter-sdk-core/lib/src/marker/abstract_marker_overlay_renderer.dart) | 同じ配置 | `AbstractMarkerOverlayRenderer` |
 | [`marker/AbstractMarkerRenderingStrategy.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractMarkerRenderingStrategy.kt) | [`flatter-sdk-core/lib/src/marker/abstract_marker_rendering_strategy.dart`](flatter-sdk-core/lib/src/marker/abstract_marker_rendering_strategy.dart) | 同じ配置 | `AbstractMarkerRenderingStrategy` |
 | [`marker/AbstractViewportStrategy.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/AbstractViewportStrategy.kt) | [`flatter-sdk-core/lib/src/marker/abstract_viewport_strategy.dart`](flatter-sdk-core/lib/src/marker/abstract_viewport_strategy.dart) | 同じ配置 | `AbstractViewportStrategy` |
 | [`marker/ClickableMarker.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ClickableMarker.kt) | [`flatter-sdk-core/lib/src/marker/clickable_marker.dart`](flatter-sdk-core/lib/src/marker/clickable_marker.dart) | 同じ配置 |  |
-| [`marker/ColorDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ColorDefaultIcon.kt) | [`flatter-icons/lib/src/marker/color_default_icon.dart`](flatter-icons/lib/src/marker/color_default_icon.dart) | 別配置 | `ColorDefaultIcon`, `DefaultMarkerIcon` |
+| [`marker/ColorDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ColorDefaultIcon.kt) | [`flatter-sdk-core/lib/src/marker/color_default_icon.dart`](flatter-sdk-core/lib/src/marker/color_default_icon.dart) | 同じ配置 | `ColorDefaultIcon`, `DefaultMarkerIcon` |
 | [`marker/DefaultMarkerEventController.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/DefaultMarkerEventController.kt) | [`flatter-sdk-core/lib/src/marker/default_marker_event_controller.dart`](flatter-sdk-core/lib/src/marker/default_marker_event_controller.dart) | 同じ配置 | `DefaultMarkerEventController`, `MarkerEventHostInterface` |
-| [`marker/DrawableDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/DrawableDefaultIcon.kt) | [`flatter-icons/lib/src/marker/drawable_default_icon.dart`](flatter-icons/lib/src/marker/drawable_default_icon.dart) | 別配置 | `DrawableDefaultIcon` |
-| [`marker/ImageDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ImageDefaultIcon.kt) | [`flatter-icons/lib/src/marker/image_default_icon.dart`](flatter-icons/lib/src/marker/image_default_icon.dart) | 別配置 | `ImageDefaultIcon` |
-| [`marker/ImageIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ImageIcon.kt) | [`flatter-icons/lib/src/marker/image_icon.dart`](flatter-icons/lib/src/marker/image_icon.dart) | 別配置 | `ImageIcon` |
+| [`marker/DrawableDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/DrawableDefaultIcon.kt) | [`flatter-sdk-core/lib/src/marker/drawable_default_icon.dart`](flatter-sdk-core/lib/src/marker/drawable_default_icon.dart) | 同じ配置 | `DrawableDefaultIcon` |
+| [`marker/ImageDefaultIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ImageDefaultIcon.kt) | [`flatter-sdk-core/lib/src/marker/image_default_icon.dart`](flatter-sdk-core/lib/src/marker/image_default_icon.dart) | 同じ配置 | `ImageDefaultIcon` |
+| [`marker/ImageIcon.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/ImageIcon.kt) | [`flatter-sdk-core/lib/src/marker/image_icon.dart`](flatter-sdk-core/lib/src/marker/image_icon.dart) | 同じ配置 | `ImageIcon` |
 | [`marker/Marker.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/Marker.kt) | [`flatter-sdk-core/lib/src/marker/marker.dart`](flatter-sdk-core/lib/src/marker/marker.dart) | 同じ配置 | `BitmapIcon`, `MarkerFingerPrint`, `MarkerState`, `OnMarkerEventHandler` |
 | [`marker/MarkerAnimation.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/MarkerAnimation.kt) | [`flatter-sdk-core/lib/src/marker/marker_animation.dart`](flatter-sdk-core/lib/src/marker/marker_animation.dart) | 同じ配置 | `MarkerAnimation` |
 | [`marker/MarkerAnimationOverlay.kt`](../android-sdk/android-sdk-core/src/main/java/com/mapconductor/core/marker/MarkerAnimationOverlay.kt) | [`flatter-sdk-core/lib/src/marker/marker_animation_overlay.dart`](flatter-sdk-core/lib/src/marker/marker_animation_overlay.dart) | 同じ配置 | `MarkerAnimationOverlayEntry`, `MarkerAnimationOverlayHost` |
