@@ -56,5 +56,5 @@ content から消えるか地図が破棄されると、コントローラ・層
 ## 単位
 
 `clusterRadiusPx` はタイル座標（256 = 1 タイル）の px、`spiderfyMarkerSizePx` /
-`spiderfyMarkerMarginPx` は地図の画面座標の単位で、Flutter ではどちらも論理 px です。
+`spiderfyMarkerMarginPx` は dp（Flutter の論理 px、iOS の point と同じ単位）です。android-marker-clustering も dp として扱います（MapConductor/android-marker-clustering#23）。
 端末の密度は掛けません。
