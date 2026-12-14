@@ -4,6 +4,7 @@ import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platf
     as gm;
 
 void main() {
+  connectKeepsDesignTests();
   test('designs keep the Android map type ids', () {
     expect(GoogleMapDesign.None.id, 0);
     expect(GoogleMapDesign.Normal.id, 1);
@@ -60,5 +61,42 @@ void main() {
     expect(state.mapDesignType.attributionRules.single.attribution, 'mine');
     state.onMapDesignTypeChange(GoogleMapDesign.Hybrid);
     expect(state.mapDesignType, same(GoogleMapDesign.Hybrid));
+  });
+}
+
+/// Remembers designs like GoogleMapViewController: starts at None and reports
+/// its design as soon as a listener is set.
+class _DesignController implements GoogleMapViewControllerInterface {
+  GoogleMapDesignType design = GoogleMapDesign.None;
+  final sent = <GoogleMapDesignType>[];
+  GoogleMapDesignTypeChangeHandler? listener;
+
+  @override
+  void setMapDesignType(GoogleMapDesignType value) {
+    sent.add(value);
+    design = value;
+    listener?.call(value);
+  }
+
+  @override
+  void setMapDesignTypeChangeListener(
+    GoogleMapDesignTypeChangeHandler listener,
+  ) {
+    this.listener = listener;
+    listener(design);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void connectKeepsDesignTests() {
+  test('connecting a controller keeps the state\'s design', () {
+    final state = GoogleMapViewState(mapDesignType: GoogleMapDesign.Terrain);
+    final controller = _DesignController();
+    state.connectController(controller, moveToInitialCamera: false);
+    expect(state.mapDesignType.getValue(), MAP_TYPE_TERRAIN);
+    expect(controller.sent.map((d) => d.getValue()), [MAP_TYPE_TERRAIN]);
+    expect(controller.design.getValue(), MAP_TYPE_TERRAIN);
   });
 }

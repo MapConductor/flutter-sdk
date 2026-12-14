@@ -261,10 +261,7 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
         if (mounted) widget.state.uiSettings = settings;
       };
       controller.setCameraMoveListener(_cameraChanged);
-      controller.setMapDesignTypeChangeListener(
-        widget.state.onMapDesignTypeChange,
-      );
-      widget.state.setController(controller, moveToInitialCamera: false);
+      widget.state.connectController(controller, moveToInitialCamera: false);
       _announced = true;
       _applyStyle();
       final padding = widget.state.uiSettings.paddings;
@@ -360,10 +357,13 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
           controller,
           widget.state.serviceRegistry,
         );
-        controller.setMapDesignTypeChangeListener(
-          widget.state.onMapDesignTypeChange,
-        );
-        if (_announced) widget.state.setController(controller);
+        if (_announced) {
+          widget.state.connectController(controller);
+        } else {
+          controller.setMapDesignTypeChangeListener(
+            widget.state.onMapDesignTypeChange,
+          );
+        }
       }
     }
   }

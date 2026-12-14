@@ -63,6 +63,18 @@ class GoogleMapViewState extends MapViewState<GoogleMapDesignType>
     attachController(controller, moveToInitialCamera: moveToInitialCamera);
   }
 
+  /// [setController], then the design listener, in android-sdk's
+  /// `GoogleMapView` order. The listener reports the controller's design at
+  /// once, so connecting it first would hand the controller's default None to
+  /// the state and [setController] would then switch the base map off.
+  void connectController(
+    GoogleMapViewControllerInterface controller, {
+    bool moveToInitialCamera = true,
+  }) {
+    setController(controller, moveToInitialCamera: moveToInitialCamera);
+    controller.setMapDesignTypeChangeListener(onMapDesignTypeChange);
+  }
+
   void onMapDesignTypeChange(GoogleMapDesignType value) {
     // 地図から読み戻した値は mapType（int）から作った定義済みデザインで、attributionRules を
     // 持たない。同じ mapType なら、アプリが渡した（あるいは復元した）デザインを残す。
