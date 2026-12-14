@@ -13,10 +13,10 @@ class _StoreMapPageState extends State<StoreMapPage> {
   void initState() {
     super.initState();
     model.onMapViewChanged(
-      MapLibreViewState(
+      providerViewState(
         id: 'map-basic',
-        initialCameraPosition: StoreMapPageViewModel.initCameraPosition,
-        mapDesignType: widget.local ? localStyle() : MapLibreDesign.OsmBright,
+        camera: StoreMapPageViewModel.initCameraPosition,
+        maplibreDesign: widget.local ? localStyle() : MapLibreDesign.OsmBright,
       ),
     );
   }

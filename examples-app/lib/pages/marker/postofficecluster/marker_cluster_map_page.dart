@@ -39,10 +39,10 @@ class MarkerClusterMapPageState extends State<MarkerClusterMapPage> {
   void initState() {
     super.initState();
     model.onMapViewChanged(
-      MapLibreViewState(
+      providerViewState(
         id: id,
-        initialCameraPosition: MarkerClusterMapPageViewModel.initCameraPosition,
-        mapDesignType: widget.local ? localStyle() : MapLibreDesign.OsmBright,
+        camera: MarkerClusterMapPageViewModel.initCameraPosition,
+        maplibreDesign: widget.local ? localStyle() : MapLibreDesign.OsmBright,
       ),
     );
     model.debugHullPolygons.addListener(_syncDebug);

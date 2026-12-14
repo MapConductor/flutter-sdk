@@ -43,6 +43,7 @@ void main(List<String> args) {
   const modules = {
     'android-sdk-core': ('core', 'flatter-sdk-core/lib/src'),
     'android-for-maplibre': ('maplibre', 'flatter-for-maplibre/lib/src'),
+    'android-for-googlemaps': ('googlemaps', 'flatter-for-googlemaps/lib/src'),
     'android-icons': ('icons', '$icons/icons'),
     'android-icons-jp': ('icons', 'flatter-icons/lib/src/icons'),
     'android-icons-us': ('icons', 'flatter-icons/lib/src/icons'),
@@ -57,6 +58,7 @@ void main(List<String> args) {
     'flatter-sdk-core',
     'flatter-icons',
     'flatter-for-maplibre',
+    'flatter-for-googlemaps',
     'flatter-marker-clustering',
   ]) {
     final folder = '$package/lib/src';

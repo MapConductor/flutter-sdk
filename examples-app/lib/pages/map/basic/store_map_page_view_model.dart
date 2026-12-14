@@ -8,9 +8,9 @@ class StoreMapPageViewModel {
     tilt: 0,
   );
   final selectedMarker = ValueNotifier<MarkerState?>(null);
-  MapLibreViewState? mapViewState;
+  MapViewState<Object?>? mapViewState;
   List<MarkerState> markerList = [];
-  void onMapViewChanged(MapLibreViewState value) {
+  void onMapViewChanged(MapViewState<Object?> value) {
     selectedMarker.value = null;
     mapViewState = value;
   }

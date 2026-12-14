@@ -86,28 +86,40 @@ class DemoMapPageScaffold extends StatelessWidget {
                         ),
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            initialValue: 'maplibre',
+                            key: const ValueKey('provider'),
+                            initialValue: SelectedProviderStore.key,
                             decoration: const InputDecoration(
                               labelText: 'Currently used',
                               filled: true,
                             ),
                             items: [
-                              DropdownMenuItem(
-                                value: 'maplibre',
-                                child: Row(
-                                  children: [
-                                    Image.asset(
-                                      'assets/maplibre_logo.webp',
-                                      width: 30,
-                                      height: 30,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    const Text('MapLibre'),
-                                  ],
+                              for (final item in providerItems)
+                                DropdownMenuItem(
+                                  value: item.key,
+                                  child: Row(
+                                    children: [
+                                      Image.asset(
+                                        item.asset,
+                                        width: 30,
+                                        height: 30,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(item.label),
+                                    ],
+                                  ),
                                 ),
-                              ),
                             ],
-                            onChanged: (_) {},
+                            // android example-app keeps the choice across
+                            // pages; the page is rebuilt on the new provider.
+                            onChanged: (key) {
+                              if (key == null ||
+                                  key == SelectedProviderStore.key) {
+                                return;
+                              }
+                              SelectedProviderStore.remember(key);
+                              Navigator.of(context)
+                                  .pushReplacementNamed('/$id');
+                            },
                           ),
                         ),
                       ],

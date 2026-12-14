@@ -346,6 +346,7 @@ void main(List<String> args) {
       'flatter-sdk-core',
       'flatter-icons',
       'flatter-for-maplibre',
+      'flatter-for-googlemaps',
       'flatter-marker-clustering',
     ])
       ...files('$p/lib', '.dart'),

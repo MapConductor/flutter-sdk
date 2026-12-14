@@ -43,7 +43,7 @@ extension GeometryPages on DemoState {
   Future<void> projectClick() async {
     final point = geometry.click;
     if (point == null) return;
-    final position = await c.holder.toScreenOffsetAsync(point);
+    final position = await c.screenOffset(point);
     if (mounted && point == geometry.click) {
       geometry.anchor = position;
       refresh();

@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Map API keys (see README: Google Maps)
+/secrets.properties
+/secrets.json
+/ios/Flutter/Secrets.xcconfig

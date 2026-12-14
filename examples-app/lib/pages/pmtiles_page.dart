@@ -4,8 +4,8 @@ extension PMTilesPage on DemoState {
   String get archiveName => alternate ? 'whitney' : 'florence';
   Future<void> extractPMTiles() async {
     final server = archives!, name = archiveName;
-    final a = c.markers.getEntity('sw')!.state.position,
-        b = c.markers.getEntity('ne')!.state.position;
+    final a = c.markerEntity('sw')!.state.position,
+        b = c.markerEntity('ne')!.state.position;
     final box = sortedBounds(a, b);
     final keys = AreaPackage.keys(
       a,

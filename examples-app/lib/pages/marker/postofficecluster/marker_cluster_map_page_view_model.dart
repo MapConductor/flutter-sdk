@@ -48,7 +48,7 @@ class MarkerClusterMapPageViewModel {
   final isMapLoaded = ValueNotifier<bool>(false);
   final isDataLoading = ValueNotifier<bool>(false);
   final debugHullPolygons = ValueNotifier<bool>(false);
-  MapLibreViewState? mapViewState;
+  MapViewState<Object?>? mapViewState;
   MapCameraPosition _cameraPosition = initCameraPosition;
   bool _disposed = false;
 
@@ -82,7 +82,7 @@ class MarkerClusterMapPageViewModel {
 
   void onMapClick(GeoPoint clicked) => selectedMarker.value = null;
 
-  void onMapLoaded(MapLibreViewState state) {
+  void onMapLoaded(MapViewState<Object?> state) {
     isMapLoaded.value = true;
     mapViewState?.moveCameraTo(_cameraPosition);
     unawaited(loadPostOfficeData());
@@ -117,7 +117,7 @@ class MarkerClusterMapPageViewModel {
     );
   }
 
-  void onMapViewChanged(MapLibreViewState state) {
+  void onMapViewChanged(MapViewState<Object?> state) {
     final previous = mapViewState;
     if (previous != null) _cameraPosition = previous.cameraPosition;
     selectedMarker.value = null;

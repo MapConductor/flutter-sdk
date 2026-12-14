@@ -7,6 +7,12 @@ import 'dart:ui' as ui;
 import 'sections.dart';
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart';
+import 'package:flatter_for_googlemaps/flatter_for_googlemaps.dart'
+    show
+        GoogleMapDesign,
+        GoogleMapView,
+        GoogleMapViewController,
+        GoogleMapViewState;
 import 'package:flatter_marker_clustering/flatter_marker_clustering.dart';
 import 'package:flutter/services.dart' show rootBundle, PlatformException;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -24,6 +30,7 @@ import 'archive.dart';
 import 'platform/platform.dart';
 
 part 'layers.dart';
+part 'map_view_container.dart';
 part 'pages/pmtiles_page.dart';
 part 'pages/ground_image_page.dart';
 part 'pages/offline_map_page.dart';
@@ -45,7 +52,14 @@ part 'pages/marker/postofficecluster/marker_cluster_map_component.dart';
 part 'pages/marker/postofficecluster/marker_cluster_map_page.dart';
 part 'pages/marker/postofficecluster/marker_cluster_map_page_view_model.dart';
 
-void main() => runApp(const Examples());
+Future<void> main() async {
+  // Flutter web loads the Maps JavaScript API itself, with the key from
+  // `--dart-define=GOOGLE_MAPS_API_KEY=...` (Android and iOS read theirs from
+  // secrets.properties / Secrets.xcconfig).
+  const googleMapsApiKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+  if (googleMapsApiKey.isNotEmpty) await loadGoogleMapsScript(googleMapsApiKey);
+  runApp(const Examples());
+}
 
 class Examples extends StatelessWidget {
   const Examples({super.key});
@@ -174,21 +188,28 @@ class DemoState extends State<Demo> {
       );
   }
 
-  late final state = MapLibreViewState(
+  late final MapViewState<Object?> state = providerViewState(
     id: id,
-    initialCameraPosition: initial(id),
-    mapDesignType: widget.local || id == 'pmtiles' || id == 'offline-map'
+    camera: initial(id),
+    maplibreDesign: widget.local || id == 'pmtiles' || id == 'offline-map'
         ? localStyle()
         : MapLibreDesign.OsmBright,
   );
-  late final mirror = MapLibreViewState(
+
+  /// Camera Sync's second pane: MapLibre beside Google Maps (and beside
+  /// MapLibre), so that the page syncs two engines when Google is selected.
+  late final MapViewState<Object?> mirror = providerViewState(
     id: 'mirror',
-    initialCameraPosition: initial(id),
-    mapDesignType: widget.local ? localStyle(true) : MapLibreDesign.OsmBright,
+    camera: initial(id),
+    maplibreDesign: widget.local ? localStyle(true) : MapLibreDesign.OsmBright,
+    provider: 'maplibre',
   );
-  MapLibreViewController? controller, other;
-  MapLibreViewController get c => controller!;
-  ml.MapLibreMapController get map => c.map;
+  BaseMapViewController? controller, other;
+  BaseMapViewController get c => controller!;
+
+  /// The MapLibre map; only MapLibre pages with native style layers use it.
+  ml.MapLibreMapController get map => (c as MapLibreViewController).map;
+  bool get google => state is GoogleMapViewState;
   bool ready = false, busy = false, alternate = false, offline = false;
   String? error;
   String status = 'Loading…';
@@ -268,7 +289,7 @@ class DemoState extends State<Demo> {
     }
   }
 
-  Future<void> start(MapLibreViewController value) async {
+  Future<void> start(BaseMapViewController value) async {
     controller = value;
     value.setMapClickListener((p) {
       if (inspectionPage) {
@@ -316,8 +337,12 @@ class DemoState extends State<Demo> {
       } else if (id == 'raster-layer' || id == 'raster-header') {
         await raster();
       } else if (id == 'vector-style' || id == 'vector-tile') {
-        layerIds.addAll((await map.getLayerIds()).whereType<String>());
-        message('${layerIds.length} layers');
+        if (google) {
+          message(mapLibreStyleOnly);
+        } else {
+          layerIds.addAll((await map.getLayerIds()).whereType<String>());
+          message('${layerIds.length} layers');
+        }
       } else if (id == 'pmtiles') {
         await pmtiles();
       } else if (id == 'camera-restriction') {
@@ -336,12 +361,12 @@ class DemoState extends State<Demo> {
     if (!mounted || controller == null) return;
     if (bubble) {
       anchors = await Future.wait(
-        pinsModel.items.map((m) => c.holder.toScreenOffsetAsync(m.position)),
+        pinsModel.items.map((m) => c.screenOffset(m.position)),
       );
       refresh();
     }
     if (id == 'map-visibleregion') {
-      final b = (await c.holder.visibleRegion()).bounds;
+      final b = (await c.visibleRegionAsync()).bounds;
       String pos(GeoPointInterface p) =>
           '${p.latitude.toStringAsFixed(4)}, ${p.longitude.toStringAsFixed(4)}';
       message('SW ${pos(b.southWest!)}  NE ${pos(b.northEast!)}');
@@ -357,7 +382,7 @@ class DemoState extends State<Demo> {
     if (!ready) return;
     if (inspected != null)
       unawaited(
-        c.holder.toScreenOffsetAsync(inspected!).then((value) {
+        c.screenOffset(inspected!).then((value) {
           if (inspected != null) {
             infoPosition = value;
             refresh();
@@ -387,7 +412,7 @@ class DemoState extends State<Demo> {
     alternate = !alternate;
     variant++;
     if (id == 'antenna-horizons') {
-      await c.handleMoveCamera(
+      await c.moveCameraNow(
         alternate
             ? MapCameraPosition(
                 position: const GeoPoint.fromLatLong(64, -150),
@@ -427,7 +452,7 @@ class DemoState extends State<Demo> {
               : Text('style failed: $error'),
         ),
       );
-    final primary = MapLibreMapView(
+    final primary = MapViewContainer(
       state: state,
       onMapReady: start,
       onError: fail,

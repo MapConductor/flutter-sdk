@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -27,6 +29,14 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Google Maps API key from examples-app/secrets.properties (gitignored,
+        // `GOOGLE_MAPS_API_KEY=...`), as android-sdk's example-app reads its own.
+        // Without it the Google Maps provider shows an empty map.
+        val secrets = Properties()
+        val secretsFile = rootProject.file("../secrets.properties")
+        if (secretsFile.exists()) secretsFile.inputStream().use { secrets.load(it) }
+        manifestPlaceholders["googleMapsApiKey"] =
+            secrets.getProperty("GOOGLE_MAPS_API_KEY") ?: ""
     }
 
     buildTypes {

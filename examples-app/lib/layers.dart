@@ -15,8 +15,10 @@ extension Layers on DemoState {
             ? '地理院タイル · GEBCO · 海上保安庁許可第292502号'
             : 'NASA Global Imagery Browse Services（GIBS / EOSDIS）',
       'pmtiles' => alternate ? 'USGS' : 'Protomaps',
-      _ => 'MapLibre',
+      _ => google ? '' : 'MapLibre',
     };
+    // Google draws its own attribution on the map.
+    if (google) return extra;
     return '© OpenStreetMap contributors · $extra';
   }
 
@@ -53,7 +55,7 @@ extension Layers on DemoState {
   }
 
   Future<void> drawData({bool reload = false}) async {
-    final bounds = (await c.holder.visibleRegion()).bounds;
+    final bounds = (await c.visibleRegionAsync()).bounds;
     final sw = bounds.southWest!, ne = bounds.northEast!;
     final data = id == 'gbif-japan'
         ? await biodiversity.load([
@@ -97,7 +99,9 @@ extension Layers on DemoState {
               };
       }
     }
-    if (reload) {
+    if (google) {
+      await drawDataOverlays(rows);
+    } else if (reload) {
       await map.setGeoJsonSource('data', data);
     } else {
       await map.addGeoJsonSource('data', data);
@@ -231,44 +235,7 @@ extension Layers on DemoState {
           final hits = await map.queryRenderedFeatures(point, layerIds, null);
           if (hits.isEmpty || !mounted) return;
           final props = hits.first['properties'] as Map;
-          if (id == 'gbif-japan') {
-            if (!mounted) return;
-            await showDialog<void>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text(
-                  '${props["records"]} records · ${props["species"]} species',
-                ),
-                content: FutureBuilder<String>(
-                  future: biodiversity.topSpecies(props['cell']),
-                  builder: (_, snapshot) => Text(
-                    snapshot.hasError
-                        ? snapshot.error.toString()
-                        : snapshot.data ?? 'Looking up species…',
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Close'),
-                  ),
-                ],
-              ),
-            );
-            return;
-          }
-          if (inspectionPage) {
-            details = props;
-            if (id.startsWith('marker-')) {
-              inspected = geoPoint(location);
-              infoPosition = await c.holder.toScreenOffsetAsync(inspected!);
-            }
-            refresh();
-            return;
-          }
-          message(
-            '${props["name"] ?? props["N02_003"] ?? fid} ${props["address"] ?? ""}',
-          );
+          await featureTapped(props, geoPoint(location), fid);
         } catch (e, s) {
           fail(e, s);
         }
@@ -279,7 +246,50 @@ extension Layers on DemoState {
       return;
     }
     message(
-      '$count features${id == "boston-buildings" ? " · ${["Downtown", "Buildings", "Parcels"][variant % 3]}" : ""}',
+      '$count features${id == "boston-buildings" ? " · ${["Downtown", "Buildings", "Parcels"][variant % 3]}" : ""}${google && id == 'heatmap-overlay' ? ' · heatmap: MapLibre only, points shown' : ''}',
+    );
+  }
+
+  /// A tapped data feature: the MapLibre layers' `onFeatureTapped` and the
+  /// Google overlays' `onClick` both land here.
+  Future<void> featureTapped(Map props, GeoPoint location, Object? fid) async {
+    if (id == 'gbif-japan') {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(
+            '${props["records"]} records · ${props["species"]} species',
+          ),
+          content: FutureBuilder<String>(
+            future: biodiversity.topSpecies(props['cell']),
+            builder: (_, snapshot) => Text(
+              snapshot.hasError
+                  ? snapshot.error.toString()
+                  : snapshot.data ?? 'Looking up species…',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (inspectionPage) {
+      details = props;
+      if (id.startsWith('marker-')) {
+        inspected = location;
+        infoPosition = await c.screenOffset(inspected!);
+      }
+      refresh();
+      return;
+    }
+    message(
+      '${props["name"] ?? props["N02_003"] ?? fid} ${props["address"] ?? ""}',
     );
   }
 
@@ -300,7 +310,7 @@ extension Layers on DemoState {
         id: 'tiles',
         opacity: id == 'raster-layer' ? rasterOpacity : 1,
         extraHeaders: id == 'raster-header'
-            ? {'X-Map-Test': 'maplibre-$variant'}
+            ? {'X-Map-Test': '${SelectedProviderStore.key}-$variant'}
             : null,
         source: RasterLayerSource.UrlTemplate(
           template: url,
@@ -346,10 +356,24 @@ extension Layers on DemoState {
     source['maxzoom'] = archive.maxZoom;
     final json = jsonEncode(style);
     if (!mounted) return;
-    state.mapDesignType = MapLibreDesign(
-      id: 'archive-$variant',
-      styleJsonURL: json,
-    );
+    if (!applyStyleJson('archive-$variant', json)) {
+      // Google Maps has no style to put a vector archive in; the raster
+      // archive goes on as a raster layer.
+      await c.unmountRasterLayer('archive');
+      if (alternate) {
+        await c.mountRasterLayer(
+          RasterLayerState(
+            id: 'archive',
+            source: RasterLayerSource.UrlTemplate(
+              template: server.template(name),
+              tileSize: 512,
+              minZoom: archive.minZoom,
+              maxZoom: archive.maxZoom,
+            ),
+          ),
+        );
+      }
+    }
     if (move)
       state.moveCameraTo(
         alternate
@@ -359,7 +383,13 @@ extension Layers on DemoState {
               )
             : initial(id),
       );
-    message(alternate ? 'USGS · Mt Whitney' : 'Protomaps · Florence');
+    message(
+      alternate
+          ? 'USGS · Mt Whitney'
+          : google
+          ? 'Protomaps · Florence · $mapLibreStyleOnly'
+          : 'Protomaps · Florence',
+    );
   }
 }
 
@@ -697,5 +727,148 @@ extension PostOfficeLayers on DemoState {
       ),
     );
     layerIds.add('offices');
+  }
+}
+
+/// The data pages on providers without MapLibre style layers (Google Maps):
+/// the same GeoJSON drawn as MapConductor overlays, which tile themselves
+/// when there are many — what android-sdk's sample pages do on every
+/// provider. Taps come back through each overlay's `onClick`.
+/// Shown where a page's content is a MapLibre style document.
+const mapLibreStyleOnly = 'MapLibre style: not available on Google Maps';
+
+extension ProviderStyle on DemoState {
+  /// Applies a MapLibre style document; false on a provider without styles.
+  bool applyStyleJson(String id, String json) {
+    final target = state;
+    if (target is! MapLibreViewState) return false;
+    target.mapDesignType = MapLibreDesign(id: id, styleJsonURL: json);
+    return true;
+  }
+}
+
+extension DataOverlays on DemoState {
+  static Color _hex(Object? value, Color fallback) {
+    if (value is! String || !value.startsWith('#')) return fallback;
+    final rgb = int.tryParse(value.substring(1), radix: 16);
+    return rgb == null ? fallback : Color(0xff000000 | rgb);
+  }
+
+  static List<GeoPoint> _ring(List ring) => [
+    for (final p in ring)
+      GeoPoint.fromLatLong((p[1] as num).toDouble(), (p[0] as num).toDouble()),
+  ];
+
+  Future<void> drawDataOverlays(List rows) async {
+    final polygons = <PolygonState>[];
+    final lines = <PolylineState>[];
+    final markers = <MarkerState>[];
+    final pointIcon = id.startsWith('marker-postoffice')
+        ? ImageIcon(asset: 'assets/postoffice.webp', scale: .5)
+        : CircleIcon(
+            fillColor: id == 'kml-layer'
+                ? const Color(0xc700cc00)
+                : const Color(0xc700806d),
+            strokeColor: const Color(0xffffffff),
+            iconSize: id == 'marker-streettree' ? 10 : 8,
+          );
+    for (final row in rows) {
+      final fid = row['id'] as String;
+      final props = (row['properties'] as Map?) ?? const {};
+      final geometry = row['geometry'] as Map;
+      final coordinates = geometry['coordinates'] as List;
+      void clicked(GeoPoint at) =>
+          unawaited(featureTapped(props, at, fid).catchError(fail));
+      switch (geometry['type']) {
+        case 'Polygon' || 'MultiPolygon':
+          final shapes = geometry['type'] == 'Polygon'
+              ? [coordinates]
+              : coordinates;
+          for (final (i, shape) in shapes.indexed) {
+            final rings = [
+              for (final ring in shape as List) _ring(ring as List),
+            ];
+            final fill = switch (id) {
+              'boston-buildings' || 'gbif-japan' => _hex(
+                props['colour'],
+                const Color(0xff06786f),
+              ).withValues(alpha: id == 'gbif-japan' ? 190 / 255 : .65),
+              'kml-layer' => const Color(0x7f0088dd),
+              _ => const Color(0xa606786f),
+            };
+            polygons.add(
+              PolygonState(
+                id: '$fid-$i',
+                points: rings.first,
+                holes: rings.skip(1).toList(),
+                fillColor: fill,
+                strokeColor: id == 'gbif-japan'
+                    ? const Color(0x3c000000)
+                    : id == 'kml-layer'
+                    ? const Color(0xff0066cc)
+                    : const Color(0xff003c38),
+                strokeWidth: 1,
+                onClick: (event) => clicked(GeoPoint.from(event.clicked)),
+              ),
+            );
+          }
+        case 'LineString' || 'MultiLineString':
+          final parts = geometry['type'] == 'LineString'
+              ? [coordinates]
+              : coordinates;
+          final size = props['size'];
+          for (final (i, part) in parts.indexed) {
+            lines.add(
+              PolylineState(
+                id: '$fid-$i',
+                points: _ring(part as List),
+                strokeColor: id == 'boston-roads'
+                    ? switch (size) {
+                        0 => const Color(0xffe8590c),
+                        1 => const Color(0xfff08c00),
+                        2 => const Color(0xfffab005),
+                        3 => const Color(0xffffd43b),
+                        4 => const Color(0xff868e96),
+                        5 => const Color(0xffadb5bd),
+                        _ => const Color(0xff74b816),
+                      }
+                    : id == 'kml-layer'
+                    ? const Color(0xffff0000)
+                    : const Color(0xffc13b12),
+                strokeWidth: id == 'boston-roads'
+                    ? switch (size) {
+                        0 => 5,
+                        1 => 4,
+                        2 => 3.5,
+                        3 => 3,
+                        4 => 2,
+                        5 => 1.5,
+                        _ => 1,
+                      }
+                    : id == 'kml-layer'
+                    ? 4
+                    : 3,
+                onClick: (event) => clicked(GeoPoint.from(event.clicked)),
+              ),
+            );
+          }
+        case 'Point':
+          final position = GeoPoint.fromLatLong(
+            (coordinates[1] as num).toDouble(),
+            (coordinates[0] as num).toDouble(),
+          );
+          markers.add(
+            MarkerState(
+              id: fid,
+              position: position,
+              icon: pointIcon,
+              onClick: (_) => clicked(position),
+            ),
+          );
+      }
+    }
+    await c.compositionPolygons(polygons);
+    await c.compositionPolylines(lines);
+    await c.compositionMarkers(markers);
   }
 }

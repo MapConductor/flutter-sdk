@@ -34,10 +34,9 @@ extension OfflineMapPage on DemoState {
         layer['layout']['icon-image'] = layer['layout']['icon-image']
             .replaceFirst('base:', '');
     }
-    state.mapDesignType = MapLibreDesign(
-      id: 'offline-$variant',
-      styleJsonURL: jsonEncode(doc),
-    );
+    if (!applyStyleJson('offline-$variant', jsonEncode(doc))) {
+      message(mapLibreStyleOnly);
+    }
     styleAvailable = true;
     refresh();
   }
@@ -77,8 +76,8 @@ extension OfflineMapPage on DemoState {
   }
 
   Future<void> maskArea() async {
-    final a = c.markers.getEntity('sw')!.state.position,
-        b = c.markers.getEntity('ne')!.state.position;
+    final a = c.markerEntity('sw')!.state.position,
+        b = c.markerEntity('ne')!.state.position;
     List<GeoPoint> ring(double pad) {
       final south = math.max(-85.0, math.min(a.latitude, b.latitude) - pad),
           north = math.min(85.0, math.max(a.latitude, b.latitude) + pad),
@@ -114,8 +113,8 @@ extension OfflineMapPage on DemoState {
 
   Future<void> download() async {
     await package.save(
-      c.markers.getEntity('sw')!.state.position,
-      c.markers.getEntity('ne')!.state.position,
+      c.markerEntity('sw')!.state.position,
+      c.markerEntity('ne')!.state.position,
       message,
     );
     if (!mounted) return;

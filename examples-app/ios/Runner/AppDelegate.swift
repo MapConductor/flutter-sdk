@@ -7,6 +7,15 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Google Maps key from ios/Flutter/Secrets.xcconfig (gitignored) through
+    // Info.plist's GMSApiKey. GMSServices is reached through the runtime: the
+    // Maps SDK comes with the google_maps_flutter plugin's package, not as a
+    // module of the Runner target.
+    if let key = Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String,
+       !key.isEmpty,
+       let services = NSClassFromString("GMSServices") as? NSObject.Type {
+      _ = services.perform(NSSelectorFromString("provideAPIKey:"), with: key)
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

@@ -13,11 +13,11 @@ class MarkerClusterMapComponent extends StatefulWidget {
     this.onInfoWndClick,
   });
 
-  final MapLibreViewState mapViewState;
+  final MapViewState<Object?> mapViewState;
   final MarkerState? selectedMarker;
   final MarkerClusterGroupState? clusterGroupState;
   final List<MarkerState> markers;
-  final void Function(MapLibreViewState)? onMapLoaded;
+  final void Function(MapViewState<Object?>)? onMapLoaded;
   final void Function(GeoPoint)? onMapClick;
   final void Function(PostOffice)? onInfoWndClick;
 
@@ -27,7 +27,7 @@ class MarkerClusterMapComponent extends StatefulWidget {
 }
 
 class MarkerClusterMapComponentState extends State<MarkerClusterMapComponent> {
-  MapLibreViewController? controller;
+  BaseMapViewController? controller;
   Object? error;
   Offset? anchor;
   int _revision = 0;
@@ -58,7 +58,7 @@ class MarkerClusterMapComponentState extends State<MarkerClusterMapComponent> {
       if (mounted) setState(() => anchor = null);
       return;
     }
-    final p = await c.holder.toScreenOffsetAsync(marker.position);
+    final p = await c.screenOffset(marker.position);
     if (mounted && token == _revision) setState(() => anchor = p);
   }
 
@@ -69,7 +69,7 @@ class MarkerClusterMapComponentState extends State<MarkerClusterMapComponent> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        MapLibreMapView(
+        MapViewContainer(
           state: widget.mapViewState,
           onMapReady: (c) {
             controller = c;

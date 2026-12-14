@@ -143,3 +143,6 @@ Future<void> openDirections(String navigationUri) =>
         .invokeMethod<void>('open', navigationUri);
 
 void logError(String message) => stderr.writeln(message);
+
+/// Android and iOS read the Google Maps key natively; nothing to load.
+Future<void> loadGoogleMapsScript(String apiKey) async {}

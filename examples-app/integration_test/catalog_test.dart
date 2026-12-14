@@ -2,14 +2,22 @@ import 'dart:math' as math;
 
 import 'package:flatter_for_maplibre/flatter_for_maplibre.dart'
     show
-        mapLibreLatLng,
         GeoPoint,
         InfoBubble,
         DefaultMarkerIcon,
         MapCameraPosition,
         MarkerEntityInterface,
         OverlayKind,
-        StrategyMarkerController;
+        StrategyMarkerController,
+        BaseMapViewController,
+        MapLibreViewController,
+        POLYGON_TILE_LAYER_ID,
+        POLYLINE_TILE_LAYER_ID,
+        CIRCLE_TILE_LAYER_ID;
+import 'package:flatter_for_googlemaps/flatter_for_googlemaps.dart'
+    show GoogleMapViewController;
+import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart'
+    show MarkerId;
 import 'package:flatter_marker_clustering/flatter_marker_clustering.dart'
     show MarkerCluster;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,11 +27,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mapconductor_examples/catalog.dart';
 import 'package:mapconductor_examples/main.dart';
 
+const provider = String.fromEnvironment(
+  'MAP_PROVIDER',
+  defaultValue: 'maplibre',
+);
+const google = provider == 'googlemap';
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const live = bool.fromEnvironment('LIVE');
   const selection = String.fromEnvironment('ONLY');
-  testWidgets('MapLibre catalog', (tester) async {
+  testWidgets('${google ? 'Google Maps' : 'MapLibre'} catalog', (tester) async {
     final failures = <String>[];
     // Per-page outcome, also handed to the host (`flutter drive` writes it to
     // build/integration_response_data.json): on the web debugPrint stays in
@@ -73,16 +87,19 @@ void main() {
             if (!valid) throw StateError(why);
           }
 
-          final ids = await layerIds(tester, s.map);
+          // MapLibre: the style's layer ids. Google: the map objects the
+          // plugin was handed (see googleIds).
+          final ids = google
+              ? await googleIds(tester, s.c)
+              : await layerIds(tester, s.map);
           Future<void> tapPoint(GeoPoint point) async {
-            final pt = await s.c.holder.toScreenOffsetAsync(point);
-            await s.c.tap(math.Point(pt.dx, pt.dy), mapLibreLatLng(point));
+            await s.c.tapAt(point);
             await tester.pump(const Duration(milliseconds: 250));
           }
 
           if (id == 'geojson-basic') check(s.count == 1, 'Dubai polygon');
           if (id == 'kml-layer') check(s.count == 5, 'KML');
-          if (id == 'pmtiles') {
+          if (id == 'pmtiles' && !google) {
             await until(() => (s.archives?.hits['florence'] ?? 0) > 0);
             var found = false;
             for (int i = 0; i < 80; i++) {
@@ -112,29 +129,63 @@ void main() {
           if (s.bulk && id != 'gbif-japan')
             check(
               s.count > 0 &&
-                  s.layerIds.isNotEmpty &&
-                  s.layerIds.every(ids.contains),
+                  (google
+                      ? ids.isNotEmpty
+                      : s.layerIds.isNotEmpty &&
+                            s.layerIds.every(ids.contains)),
               'empty data: ${s.status} $ids',
             );
           if (s.bubble) check(s.anchors.isNotEmpty, 'no anchors');
-          if (id.startsWith('polygon') || id == 'rectangle')
-            check(
-              ids.any((i) => i.startsWith('polygon-fill-layer-')) &&
-                  ids.any((i) => i.startsWith('polygon-outline-layer-')),
-              'missing polygon fill or outline',
-            );
-          if (id.startsWith('polyline'))
-            check(ids.contains('polyline-layer'), 'missing lines');
-          if (id == 'circle')
-            check(ids.contains('circle-layer'), 'missing circle');
-          if (id == 'groundImage')
-            check(ids.contains('mc-gimg-lyr-campus'), 'missing campus');
-          if (id.startsWith('raster-'))
-            check(ids.contains('raster-layer-tiles'), 'missing tiles');
+          if (google) {
+            // polygon:<id> etc. are native plugin objects, tile:<id> the tile
+            // overlays (shapes drawn as tiles when there are many).
+            bool has(String prefix) => ids.any((i) => i.startsWith(prefix));
+            if (id.startsWith('polygon') || id == 'rectangle')
+              check(
+                has('polygon:') || has('tile:$POLYGON_TILE_LAYER_ID'),
+                'missing polygons $ids',
+              );
+            if (id.startsWith('polyline'))
+              check(
+                has('polyline:') || has('tile:$POLYLINE_TILE_LAYER_ID'),
+                'missing lines $ids',
+              );
+            if (id == 'circle')
+              check(
+                has('polygon:circle-') || has('tile:$CIRCLE_TILE_LAYER_ID'),
+                'missing circle $ids',
+              );
+            if (id == 'groundImage')
+              check(has('ground:campus'), 'missing campus $ids');
+            if (id.startsWith('raster-'))
+              check(has('tile:tiles#'), 'missing tiles $ids');
+            if (s.vectorPage || id == 'offline-map' || id == 'pmtiles')
+              check(
+                s.status.contains(mapLibreStyleOnly) ||
+                    id == 'offline-map' ||
+                    s.status.startsWith('USGS'),
+                'style note: ${s.status}',
+              );
+          } else {
+            if (id.startsWith('polygon') || id == 'rectangle')
+              check(
+                ids.any((i) => i.startsWith('polygon-fill-layer-')) &&
+                    ids.any((i) => i.startsWith('polygon-outline-layer-')),
+                'missing polygon fill or outline',
+              );
+            if (id.startsWith('polyline'))
+              check(ids.contains('polyline-layer'), 'missing lines');
+            if (id == 'circle')
+              check(ids.contains('circle-layer'), 'missing circle');
+            if (id == 'groundImage')
+              check(ids.contains('mc-gimg-lyr-campus'), 'missing campus');
+            if (id.startsWith('raster-'))
+              check(ids.contains('raster-layer-tiles'), 'missing tiles');
+            if (id == 'pmtiles')
+              check(ids.contains('earth'), 'no Earth layer $ids');
+          }
           if (id == 'raster-header')
-            await until(() => s.status.contains('maplibre-0'));
-          if (id == 'pmtiles')
-            check(ids.contains('earth'), 'no Earth layer $ids');
+            await until(() => s.status.contains('$provider-0'));
           if (id == 'ui-settings') {
             await tester.tap(find.byKey(const ValueKey('scrollGesture')));
             await tester.pumpAndSettle();
@@ -149,7 +200,14 @@ void main() {
             await tester.tap(find.text('Overlap check'));
             await tester.pump();
             await until(() => !s.busy, 600);
-            check(s.c.markers.getEntity('overlap-marker') != null, 'overlap');
+            check(s.c.markerEntity('overlap-marker') != null, 'overlap');
+          } else if (id == 'pmtiles' && google) {
+            // No style for the vector archive; the raster archive is a
+            // raster layer read from the archive server.
+            await tester.tap(find.text('Raster (Mt. Whitney)'));
+            await tester.pump();
+            await until(() => s.alternate && !s.busy);
+            await until(() => (s.archives?.hits['whitney'] ?? 0) > 0);
           } else if (id == 'pmtiles') {
             await tester.tap(find.text('Select area…'));
             await tester.pump();
@@ -222,17 +280,22 @@ void main() {
             await tester.tap(find.text('Select area…'));
             await tester.pump();
             await until(() => !s.busy && s.selecting);
-            check(s.c.markers.allEntities().length == 2, 'selection handles');
+            check(s.c.markerCount == 2, 'selection handles');
             await tester.tap(find.text('Download'));
             await tester.pump();
             await until(
               () => !s.busy && !s.selecting && s.package.length > 0,
               1200,
             );
-            await tester.pumpAndSettle();
-            await tester.tap(find.text('✈ Airplane mode'));
-            await until(() => s.offline && s.package.hits > 0);
             check(s.package.length >= 15, 'zoom range');
+            if (!google) {
+              // The offline style reads the package; Google has no style.
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('✈ Airplane mode'));
+              await until(() => s.offline && s.package.hits > 0);
+            }
+          } else if (s.vectorPage && google) {
+            check(s.status == mapLibreStyleOnly, 'style note ${s.status}');
           } else if (s.vectorPage) {
             check(
               ids.contains('airport-taxiway') && ids.length > 200,
@@ -281,10 +344,7 @@ void main() {
               'multiple-info-bubbles' => 3,
               _ => 1,
             };
-            check(
-              m.items.length == n && s.c.markers.allEntities().length == n,
-              'marker count',
-            );
+            check(m.items.length == n && s.c.markerCount == n, 'marker count');
             if (id.contains('bubble'))
               check(m.selected.length == n, 'initial bubbles');
             if (id == 'styled-info-bubble') {
@@ -299,14 +359,14 @@ void main() {
               final marker = m.items[1];
               final icon = marker.icon as DefaultMarkerIcon;
               final label = icon.tileParts().label!;
-              final pt = await s.c.holder.toScreenOffsetAsync(marker.position);
+              final pt = await s.c.screenOffset(marker.position);
               final pixel = math.Point<double>(
                 pt.dx + label.centerOffsetX,
                 pt.dy + label.centerOffsetY,
               );
               check(label.centerOffsetY < -icon.iconSize, 'label above pin');
               check(find.text('信州大学').evaluate().isEmpty, 'no widget overlay');
-              await s.c.tap(pixel, await s.map.toLatLng(pixel));
+              await s.c.tapPixel(pixel);
               await tester.pump();
               check(m.selected.contains(1), 'tap bitmap label');
               check(
@@ -343,8 +403,7 @@ void main() {
                 await until(() => s.status == 'Outside');
               case 'polygon-hole':
                 check(
-                  g.polygons.single.holes.length == 2 &&
-                      s.c.markers.allEntities().length == 6,
+                  g.polygons.single.holes.length == 2 && s.c.markerCount == 6,
                   'Sapporo rings',
                 );
                 await tester.pumpAndSettle();
@@ -369,8 +428,7 @@ void main() {
                 );
               case 'polyline':
                 check(
-                  g.lines.single.points.length == 6 &&
-                      s.c.markers.allEntities().length == 6,
+                  g.lines.single.points.length == 6 && s.c.markerCount == 6,
                   'waypoints',
                 );
               case 'polygon' || 'circle':
@@ -401,7 +459,7 @@ void main() {
                 );
             }
           } else if (id == 'map-flyTo') {
-            check(s.c.markers.allEntities().length == 5, 'city icons');
+            check(s.c.markerCount == 5, 'city icons');
             await tester.tap(find.text('Sydney'));
             await until(
               () =>
@@ -409,14 +467,14 @@ void main() {
                   .01,
             );
           } else if (id == 'map-fitBounds') {
-            final m = s.c.markers.getEntity('fitbounds_marker')!.state;
+            final m = s.c.markerEntity('fitbounds_marker')!.state;
             m.position = sw;
             m.onDragStart!(m);
             m.position = ne;
             m.onDrag!(m);
             m.onDragEnd!(m);
           } else if (id == 'tilt-map') {
-            check(s.c.markers.allEntities().length == 41, 'tilt rings');
+            check(s.c.markerCount == 41, 'tilt rings');
             await tester.drag(
               find.byKey(const ValueKey('tilt')),
               const Offset(72, 0),
@@ -430,15 +488,18 @@ void main() {
                   s.state.cameraPosition.zoom < 16.1,
             );
           } else if (id == 'map-design') {
-            await tester.tap(find.text('OsmBright'));
+            final (from, to) = google
+                ? ('Normal', 'Satellite')
+                : ('OsmBright', 'OsmBrightEn');
+            await tester.tap(find.text(from));
             await tester.pumpAndSettle();
-            await tester.tap(find.text('OsmBrightEn').last);
+            await tester.tap(find.text(to).last);
             await tester.pumpAndSettle();
-            check(s.status == 'OsmBrightEn', 'design selection');
+            check(s.status == to, 'design selection');
           } else if (id == 'map-projected' || id == 'map-visibleregion') {
             if (id == 'map-projected') {
               await tapPoint(const GeoPoint.fromLatLong(35.681, 139.767));
-              await until(() => s.c.markers.allEntities().length == 2);
+              await until(() => s.c.markerCount == 2);
               check(
                 s
                     .projectionLines('Tapped', s.tappedPoint)
@@ -458,8 +519,8 @@ void main() {
           }
           await tester.pump(const Duration(milliseconds: 350));
           if (id == 'raster-header')
-            await until(() => s.status.contains('maplibre-1'));
-          if (id == 'pmtiles') {
+            await until(() => s.status.contains('$provider-1'));
+          if (id == 'pmtiles' && !google) {
             var imagery = false;
             for (int i = 0; i < 100 && !imagery; i++) {
               imagery = (await layerIds(tester, s.map)).contains('imagery');
@@ -474,9 +535,9 @@ void main() {
             await until(() => s.state.cameraPosition.position.latitude > 63);
           if (id == 'map-fitBounds') {
             await tester.pump(const Duration(milliseconds: 600));
-            final size = s.c.holder.size!;
+            final size = s.c.viewSize!;
             for (final p in [sw, ne]) {
-              final q = await s.c.holder.toScreenOffsetAsync(p);
+              final q = await s.c.screenOffset(p);
               check(
                 q.dx >= -1 &&
                     q.dy >= -1 &&
@@ -493,9 +554,7 @@ void main() {
           record(id, 'PASS $id ${s.status}');
         }
       } catch (e, st) {
-        failures.add(
-          '$id $e\n${st.toString().split('\n').take(6).join('\n')}',
-        );
+        failures.add('$id $e\n${st.toString().split('\n').take(6).join('\n')}');
         results[id] = 'FAIL $id $e';
         debugPrint('FAIL $id $e\n$st');
       }
@@ -520,6 +579,34 @@ Future<List> layerIds(WidgetTester tester, dynamic map) async {
   }
 }
 
+/// The Google map objects the plugin was handed, as `kind:id` (tile overlays
+/// as `tile:<layer id>#<n>`), after the pending changes went out.
+Future<List<String>> googleIds(WidgetTester tester, Object controller) async {
+  final map = (controller as GoogleMapViewController).holder.map;
+  await tester.pump(const Duration(milliseconds: 50));
+  await Future.wait([
+    map.markers.flush(),
+    map.polygons.flush(),
+    map.polylines.flush(),
+    map.groundOverlays.flush(),
+  ]);
+  return map.debugIds();
+}
+
+/// Taps [marker] the way its provider reports it: MapLibre draws markers as
+/// features the tap cascade hit-tests; a native Google marker reports its own
+/// tap event.
+Future<void> tapMarker(
+  BaseMapViewController c,
+  MarkerEntityInterface<Object?> marker,
+) async {
+  if (c is GoogleMapViewController) {
+    c.onMarkerClick(MarkerId(marker.state.id));
+  } else {
+    await c.tapAt(GeoPoint.from(marker.state.position));
+  }
+}
+
 Future<void> testStores(WidgetTester tester, bool live) async {
   await tester.pumpWidget(MaterialApp(home: StoreMapPage(local: !live)));
   final s = tester.state<StoreMapComponentState>(
@@ -531,7 +618,7 @@ Future<void> testStores(WidgetTester tester, bool live) async {
   expect(s.error, isNull);
   expect(s.ready, isTrue);
   final c = s.controller!;
-  final camera = await c.syncCamera();
+  final camera = await c.syncCameraNow();
   expect(camera!.position.latitude, closeTo(21.382314, .0001));
   expect(camera.position.longitude, closeTo(-157.933097, .0001));
   expect(camera.zoom, closeTo(10, .01));
@@ -540,15 +627,25 @@ Future<void> testStores(WidgetTester tester, bool live) async {
   expect(markers.every((m) => m.draggable && c.hasMarker(m)), isTrue);
   expect(markers.map((m) => m.icon).toSet().length, 4);
   final marker = markers[1];
-  final pt = await c.holder.toScreenOffsetAsync(marker.position);
+  final pt = await c.screenOffset(marker.position);
   final pixel = math.Point(pt.dx, pt.dy - 20);
-  final at = await c.map.toLatLng(pixel);
   await tester.pump(const Duration(milliseconds: 400));
-  expect(
-    await c.map.queryRenderedFeatures(pixel, ['markers-layer'], null),
-    isNotEmpty,
-  );
-  await c.tap(pixel, at);
+  if (google) {
+    final ids = await googleIds(tester, c);
+    expect(ids.where((id) => id.startsWith('marker:')).length, 25);
+    // A native Google marker's tap is the SDK's marker tap event.
+    expect(
+      (c as GoogleMapViewController).onMarkerClick(MarkerId(marker.id)),
+      isTrue,
+    );
+  } else {
+    final map = (c as MapLibreViewController).map;
+    expect(
+      await map.queryRenderedFeatures(pixel, ['markers-layer'], null),
+      isNotEmpty,
+    );
+    await c.tapPixel(pixel);
+  }
   for (int i = 0; i < 20 && s.anchor == null; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -562,13 +659,14 @@ Future<void> testStores(WidgetTester tester, bool live) async {
   expect(
     bubble.bottomCenter.dy - origin.dy,
     closeTo(
-      s.anchor!.dy + (icon.infoAnchor.dy - bitmap.anchor.dy) * bitmap.size.height,
+      s.anchor!.dy +
+          (icon.infoAnchor.dy - bitmap.anchor.dy) * bitmap.size.height,
       .5,
     ),
   );
   expect(find.text((selected.extra as StoreInfo).address), findsOneWidget);
   final ocean = const math.Point(55.0, 465.0);
-  await c.tap(ocean, await c.map.toLatLng(ocean));
+  await c.tapPixel(ocean);
   await tester.pump();
   expect(find.text('Get Directions'), findsNothing);
   await tester.tap(find.byTooltip('Open menu'));
@@ -583,12 +681,17 @@ Future<void> testStores(WidgetTester tester, bool live) async {
 Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   final key = GlobalKey<MarkerClusterMapPageState>();
   await tester.pumpWidget(
-    MaterialApp(home: MarkerClusterMapPage(key: key, local: !live)),
+    MaterialApp(
+      home: MarkerClusterMapPage(key: key, local: !live),
+    ),
   );
   final page = key.currentState!;
   final model = page.model;
-  Future<void> until(bool Function() condition, String why,
-      [int ticks = 300]) async {
+  Future<void> until(
+    bool Function() condition,
+    String why, [
+    int ticks = 300,
+  ]) async {
     for (var i = 0; i < ticks && !condition(); i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -598,8 +701,7 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   }
 
   await until(
-    () =>
-        model.markerList.value.length == 24526 && !model.isDataLoading.value,
+    () => model.markerList.value.length == 24526 && !model.isDataLoading.value,
     'post offices',
   );
   final c = page.component!.controller!;
@@ -615,7 +717,8 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   int zoomOf(String clusterId) => int.parse(clusterId.split('_')[1]);
 
   await until(
-    () => rendered('cluster_').length > 3 &&
+    () =>
+        rendered('cluster_').length > 3 &&
         rendered('cluster_').every((e) => zoomOf(e.state.id) == 10),
     'clusters at zoom 10',
   );
@@ -628,31 +731,39 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   final drawnAtTen = group().markerManager.allEntities().length;
   if (drawnAtTen > 2000) throw StateError('not clustered: $drawnAtTen');
 
-  // The group draws through its own layer, and MapLibre renders it.
-  final ids = (await c.map.getLayerIds()).whereType<String>();
-  final layer = ids.firstWhere(
-    (id) => id.startsWith('markers-layer-'),
-    orElse: () => throw StateError('no group layer: $ids'),
-  );
-  final size = c.holder.size!;
-  var features = <dynamic>[];
-  for (var i = 0; i < 50 && features.isEmpty; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-    features = await c.map.queryRenderedFeaturesInRect(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      [layer],
-      null,
+  if (google) {
+    // The group's clusters are native Google markers.
+    final ids = await googleIds(tester, c);
+    if (!ids.any((id) => id.startsWith('marker:cluster_'))) {
+      throw StateError('no cluster markers: ${ids.length}');
+    }
+  } else {
+    // The group draws through its own layer, and MapLibre renders it.
+    final map = (c as MapLibreViewController).map;
+    final ids = (await map.getLayerIds()).whereType<String>();
+    final layer = ids.firstWhere(
+      (id) => id.startsWith('markers-layer-'),
+      orElse: () => throw StateError('no group layer: $ids'),
     );
-  }
-  if (!features.any((f) => '${f['id']}'.startsWith('marker-cluster_'))) {
-    throw StateError('no rendered cluster features: ${features.length}');
+    final size = c.viewSize!;
+    var features = <dynamic>[];
+    for (var i = 0; i < 50 && features.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      features = await map.queryRenderedFeaturesInRect(
+        Rect.fromLTWH(0, 0, size.width, size.height),
+        [layer],
+        null,
+      );
+    }
+    if (!features.any((f) => '${f['id']}'.startsWith('marker-cluster_'))) {
+      throw StateError('no rendered cluster features: ${features.length}');
+    }
   }
 
   // A cluster tap zooms in on its members (onClusterClick).
-  final center = c.holder.size!.center(Offset.zero);
+  final center = c.viewSize!.center(Offset.zero);
   Future<double> distanceToCenter(MarkerEntityInterface<Object?> e) async =>
-      ((await c.holder.toScreenOffsetAsync(e.state.position)) - center)
-          .distance;
+      ((await c.screenOffset(e.state.position)) - center).distance;
   var target = atTen.first;
   var best = double.infinity;
   for (final e in atTen) {
@@ -662,8 +773,7 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
       target = e;
     }
   }
-  final pt = await c.holder.toScreenOffsetAsync(target.state.position);
-  await c.tap(math.Point(pt.dx, pt.dy), mapLibreLatLng(target.state.position));
+  await tapMarker(c, target);
   final state = model.mapViewState!;
   await until(() => state.cameraPosition.zoom > 11.9, 'cluster tap zoom');
 
@@ -688,8 +798,7 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
 
   // A single opens its bubble.
   final single = rendered('postoffice-').first;
-  final sp = await c.holder.toScreenOffsetAsync(single.state.position);
-  await c.tap(math.Point(sp.dx, sp.dy), mapLibreLatLng(single.state.position));
+  await tapMarker(c, single);
   await until(
     () => find.byType(InfoBubble).evaluate().isNotEmpty,
     'post office bubble',
@@ -710,9 +819,9 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   );
   await tester.tap(find.byType(Switch));
   await tester.pump();
-  bool hulls() => rendered('cluster_').any(
-        (e) => c.hasOverlay(OverlayKind.Polygon, 'cluster-hull-${e.state.id}'),
-      );
+  bool hulls() => rendered(
+    'cluster_',
+  ).any((e) => c.hasOverlay(OverlayKind.Polygon, 'cluster-hull-${e.state.id}'));
   await until(hulls, 'debug hulls');
   await tester.tap(find.byType(Switch));
   await tester.pump();

@@ -172,18 +172,22 @@ extension CameraPages on DemoState {
         return panel('Select Map Design...', [
           DropdownButtonFormField<String>(
             decoration: const InputDecoration(labelText: 'Map design'),
-            initialValue: 'OsmBright',
+            initialValue: google ? 'Normal' : 'OsmBright',
             items: [
-              for (final label in mapDesigns.keys)
+              for (final label in (google ? googleMapDesigns : mapDesigns).keys)
                 DropdownMenuItem(value: label, child: Text(label)),
             ],
             onChanged: (label) {
-              if (label != null) {
-                state.mapDesignType = widget.local
+              if (label == null) return;
+              final target = state;
+              if (target is GoogleMapViewState) {
+                target.mapDesignType = googleMapDesigns[label]!;
+              } else if (target is MapLibreViewState) {
+                target.mapDesignType = widget.local
                     ? localStyle(true)
                     : mapDesigns[label]!;
-                message(label);
               }
+              message(label);
             },
           ),
         ]);
@@ -323,6 +327,13 @@ final mapDesigns = {
   'OsmBrightEn': MapLibreDesign.OsmBrightEn,
   'OsmBrightJa': MapLibreDesign.OsmBrightJa,
   'OpenMapTiles': MapLibreDesign.OpenMapTiles,
+};
+final googleMapDesigns = {
+  'Normal': GoogleMapDesign.Normal,
+  'Satellite': GoogleMapDesign.Satellite,
+  'Hybrid': GoogleMapDesign.Hybrid,
+  'Terrain': GoogleMapDesign.Terrain,
+  'None': GoogleMapDesign.None,
 };
 const cameraPages = {
   'map-flyTo',

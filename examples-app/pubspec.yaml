@@ -10,6 +10,9 @@ dependencies:
   maplibre_gl: ^0.28.1
   flatter_for_maplibre:
     path: ../flatter-for-maplibre
+  flatter_for_googlemaps:
+    path: ../flatter-for-googlemaps
+  google_maps_flutter_platform_interface: ^2.18.0
   flatter_marker_clustering:
     path: ../flatter-marker-clustering
   xml: ^6.6.1

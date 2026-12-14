@@ -13,7 +13,7 @@ class StoreMapComponent extends StatefulWidget {
 }
 
 class StoreMapComponentState extends State<StoreMapComponent> {
-  MapLibreViewController? controller;
+  BaseMapViewController? controller;
   bool ready = false;
   Object? error;
   Offset? anchor;
@@ -42,11 +42,11 @@ class StoreMapComponentState extends State<StoreMapComponent> {
       if (mounted) setState(() => anchor = null);
       return;
     }
-    final p = await controller!.holder.toScreenOffsetAsync(marker.position);
+    final p = await controller!.screenOffset(marker.position);
     if (mounted && token == revision) setState(() => anchor = p);
   }
 
-  Future<void> start(MapLibreViewController c) async {
+  Future<void> start(BaseMapViewController c) async {
     controller = c;
     final list = await starbucksHIList();
     final icons = <String, AbstractDefaultIcon>{};
@@ -75,7 +75,7 @@ class StoreMapComponentState extends State<StoreMapComponent> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        MapLibreMapView(
+        MapViewContainer(
           state: model.mapViewState!,
           onMapReady: start,
           onCameraChanged: (_) {

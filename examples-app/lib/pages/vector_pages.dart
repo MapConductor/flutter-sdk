@@ -170,17 +170,14 @@ extension VectorPages on DemoState {
         ...doc['layers'],
       ];
     }
-    state.mapDesignType = MapLibreDesign(
-      id: 'shortbread-${++variant}',
-      styleJsonURL: jsonEncode(doc),
-    );
+    applyStyleJson('shortbread-${++variant}', jsonEncode(doc));
     if (mounted) refresh();
   }
 
   Future<void> lightness(double value) async {
     vectorOptions.lightness = value;
     refresh();
-    if (vectorOptions.preset >= 2) return;
+    if (vectorOptions.preset >= 2 || google) return;
     for (final key in vectorOptions.roads.toList()) {
       if (!mounted || value != vectorOptions.lightness) return;
       await map.setLayerProperties(

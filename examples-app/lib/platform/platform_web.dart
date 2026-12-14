@@ -190,3 +190,22 @@ Future<void> openDirections(String navigationUri) async {
 }
 
 void logError(String message) => debugPrint(message);
+
+/// Loads the Maps JavaScript API that google_maps_flutter_web expects on the
+/// page, once.
+Future<void> loadGoogleMapsScript(String apiKey) async {
+  if (web.document.querySelector('script[data-google-maps]') != null) return;
+  final done = Completer<void>();
+  final script = web.HTMLScriptElement()
+    ..src =
+        'https://maps.googleapis.com/maps/api/js?key=${Uri.encodeQueryComponent(apiKey)}&loading=async&libraries=marker'
+    ..async = true
+    ..setAttribute('data-google-maps', '');
+  script.onload = ((web.Event _) => done.complete()).toJS;
+  script.onerror = ((web.Event _) {
+    debugPrint('Google Maps JavaScript API failed to load');
+    done.complete();
+  }).toJS;
+  web.document.head!.append(script);
+  await done.future;
+}

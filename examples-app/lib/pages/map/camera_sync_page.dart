@@ -20,7 +20,7 @@ const syncLocations =
     ];
 
 extension CameraSyncPage on DemoState {
-  Future<void> syncShapes(MapLibreViewController target) async {
+  Future<void> syncShapes(BaseMapViewController target) async {
     List<GeoPoint> ring(double a, double b, double x, double y) => [
       GeoPoint.fromLatLong(a, b),
       GeoPoint.fromLatLong(a, y),
@@ -136,7 +136,7 @@ extension CameraSyncPage on DemoState {
               syncPane(false, primary),
               syncPane(
                 true,
-                MapLibreMapView(
+                MapViewContainer(
                   state: mirror,
                   onError: fail,
                   onCameraChanged: (p) => syncChanged(true, p),
