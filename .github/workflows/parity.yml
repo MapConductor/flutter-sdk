@@ -1,7 +1,8 @@
 # Checks this SDK against the shared structure in MapConductor/parity (the
 # submodule at parity/): every part the manifest marks `ok` for this platform
 # must exist, under its name, in the layer the manifest says. When it fails,
-# either the manifest or this SDK moved; see parity/PLAN.md.
+# either the manifest or this SDK moved; see parity/PLAN.md. Then the shared
+# behaviour vectors (parity/vectors) run against flatter-sdk-core.
 name: parity
 
 on:
@@ -25,3 +26,11 @@ jobs:
           node-version: 24
       - name: Check against the parity manifest
         run: node parity/tools/check.mjs --platform flutter --repo . --table
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Run the parity vectors
+        working-directory: flatter-sdk-core
+        run: |
+          flutter pub get
+          flutter test test/parity_vectors_test.dart
