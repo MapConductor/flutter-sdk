@@ -1,6 +1,19 @@
 import 'dart:async';
 
 import '../circle/circle.dart';
+import '../circle/circle_overlay.dart';
+import '../circle/circle_tiling_options.dart';
+import '../groundimage/ground_image_overlay.dart';
+import '../internal_map_conductor_api.dart';
+import '../marker/marker_collector.dart';
+import '../marker/marker_overlay.dart';
+import '../overlay_collector.dart';
+import '../polygon/polygon_overlay.dart';
+import '../polyline/polyline_overlay.dart';
+import '../polyline/polyline_tiling_options.dart';
+import '../raster/raster_layer_overlay.dart';
+import 'map_view_binder.dart' show MapViewBinder;
+import 'map_view_state.dart';
 import '../controller/base_map_view_controller.dart';
 import '../groundimage/ground_image.dart';
 import '../marker/marker.dart';
@@ -10,30 +23,65 @@ import '../raster/raster_layer.dart';
 import '../rectangle/rectangle.dart';
 import 'map_service_registry.dart';
 
-/// What a map's `content` declares: the Flutter counterpart of
-/// android-sdk-compose's `MapViewScope`.
+/// What one map collects from its `content`: a collector per overlay kind
+/// and the tiling options, plus [buildRegistry] to render them. The Flutter
+/// counterpart of android-sdk-core's `MapViewScope`; ios-sdk-core and
+/// js-sdk-core have the same class (MapConductor/parity manifest).
 ///
 /// Compose collects overlays through composition; Flutter has no composition
-/// inside a native map, so a provider's map view runs `content` with an
-/// implementation of this scope on every rebuild and applies the complete
-/// snapshot. Extension packages add to it through [contribute], usually from
-/// an extension method that reads like the Kotlin composable
-/// (`scope.markerClusterGroup(...)` for `MarkerClusterGroup(...)`).
-abstract interface class MapViewScope {
-  void marker(MarkerState state);
-  void markers(Iterable<MarkerState> states);
-  void polyline(PolylineState state);
-  void polylines(Iterable<PolylineState> states);
-  void polygon(PolygonState state);
-  void polygons(Iterable<PolygonState> states);
-  void circle(CircleState state);
-  void circles(Iterable<CircleState> states);
-  void groundImage(GroundImageState state);
-  void groundImages(Iterable<GroundImageState> states);
-  void rasterLayer(RasterLayerState state);
-  void rasterLayers(Iterable<RasterLayerState> states);
-  void rectangle(RectangleState state);
-  void rectangles(Iterable<RectangleState> states);
+/// inside a native map, so a provider's map view runs `content` against its
+/// scope (a subclass of this one) on every rebuild, and [MapViewBinder.applyContent]
+/// hands what that run declared to the collectors. Extension packages add to
+/// it through [contribute], usually from an extension method that reads like
+/// the Kotlin composable (`scope.markerClusterGroup(...)` for
+/// `MarkerClusterGroup(...)`).
+class MapViewScope {
+  MapViewScope();
+
+  static const _updateDebounce = Duration(milliseconds: 5);
+
+  final MarkerCollector markerCollector = MarkerCollector();
+  final OverlayCollector<PolylineState> polylineCollector =
+      OverlayCollector<PolylineState>(updateDebounce: _updateDebounce);
+  final OverlayCollector<CircleState> circleCollector =
+      OverlayCollector<CircleState>(updateDebounce: _updateDebounce);
+  final OverlayCollector<PolygonState> polygonCollector =
+      OverlayCollector<PolygonState>(updateDebounce: _updateDebounce);
+  final OverlayCollector<GroundImageState> groundImageCollector =
+      OverlayCollector<GroundImageState>(updateDebounce: _updateDebounce);
+  final OverlayCollector<RasterLayerState> rasterLayerCollector =
+      OverlayCollector<RasterLayerState>(updateDebounce: _updateDebounce);
+
+  /// This map's polyline tiling; null keeps the provider's default.
+  PolylineTilingOptions? polylineTilingOptions;
+
+  /// This map's circle tiling; null keeps the provider's default.
+  CircleTilingOptions? circleTilingOptions;
+
+  /// What the current run of `content` declared. [MapViewBinder.applyContent]
+  /// empties it before the run and hands it to the collectors after.
+  @InternalMapConductorApi()
+  final MapContentDeclarations declared = MapContentDeclarations();
+
+  void marker(MarkerState state) => declared.markers.add(state);
+  void markers(Iterable<MarkerState> states) => declared.markers.addAll(states);
+  void polyline(PolylineState state) => declared.polylines.add(state);
+  void polylines(Iterable<PolylineState> states) =>
+      declared.polylines.addAll(states);
+  void polygon(PolygonState state) => declared.polygons.add(state);
+  void polygons(Iterable<PolygonState> states) =>
+      declared.polygons.addAll(states);
+  void circle(CircleState state) => declared.circles.add(state);
+  void circles(Iterable<CircleState> states) => declared.circles.addAll(states);
+  void groundImage(GroundImageState state) => declared.groundImages.add(state);
+  void groundImages(Iterable<GroundImageState> states) =>
+      declared.groundImages.addAll(states);
+  void rasterLayer(RasterLayerState state) => declared.rasterLayers.add(state);
+  void rasterLayers(Iterable<RasterLayerState> states) =>
+      declared.rasterLayers.addAll(states);
+  void rectangle(RectangleState state) => polygon(state.polygon);
+  void rectangles(Iterable<RectangleState> states) =>
+      polygons(states.map((state) => state.polygon));
 
   /// Declares a [MapContentContribution] for this run of `content`.
   ///
@@ -42,7 +90,54 @@ abstract interface class MapViewScope {
   /// effect is disposed when a run no longer declares it, or when the map is
   /// disposed. This is what Compose's `remember` / `LaunchedEffect` /
   /// `DisposableEffect` give a composable inside `MapView { … }`.
-  void contribute(MapContentContribution contribution);
+  void contribute(MapContentContribution contribution) =>
+      declared.contributions.add(contribution);
+
+  /// One overlay per collector, rendering it into a controller (android's
+  /// `buildRegistry`).
+  MapOverlayRegistry buildRegistry() => MapOverlayRegistry()
+    ..register(MarkerOverlay(markerCollector.flow))
+    ..register(
+        CircleOverlay(circleCollector.flow, tilingOptions: () => circleTilingOptions))
+    ..register(PolylineOverlay(polylineCollector.flow,
+        tilingOptions: () => polylineTilingOptions))
+    ..register(PolygonOverlay(polygonCollector.flow))
+    ..register(GroundImageOverlay(groundImageCollector.flow))
+    ..register(RasterLayerOverlay(rasterLayerCollector.flow));
+
+  /// The map view is gone: stop every collector.
+  Future<void> dispose() async {
+    await Future.wait([
+      markerCollector.dispose(),
+      polylineCollector.dispose(),
+      circleCollector.dispose(),
+      polygonCollector.dispose(),
+      groundImageCollector.dispose(),
+      rasterLayerCollector.dispose(),
+    ]);
+  }
+}
+
+/// The overlays and contributions one run of `content` declared, in order.
+@InternalMapConductorApi()
+class MapContentDeclarations {
+  final markers = <MarkerState>[];
+  final polylines = <PolylineState>[];
+  final polygons = <PolygonState>[];
+  final circles = <CircleState>[];
+  final groundImages = <GroundImageState>[];
+  final rasterLayers = <RasterLayerState>[];
+  final contributions = <MapContentContribution>[];
+
+  void clear() {
+    markers.clear();
+    polylines.clear();
+    polygons.clear();
+    circles.clear();
+    groundImages.clear();
+    rasterLayers.clear();
+    contributions.clear();
+  }
 }
 
 /// A [MapViewScope] that forwards every declaration to [parent]. Extension
@@ -53,6 +148,40 @@ class ForwardingMapViewScope implements MapViewScope {
   const ForwardingMapViewScope(this.parent);
 
   final MapViewScope parent;
+
+  @override
+  MarkerCollector get markerCollector => parent.markerCollector;
+  @override
+  OverlayCollector<PolylineState> get polylineCollector =>
+      parent.polylineCollector;
+  @override
+  OverlayCollector<CircleState> get circleCollector => parent.circleCollector;
+  @override
+  OverlayCollector<PolygonState> get polygonCollector =>
+      parent.polygonCollector;
+  @override
+  OverlayCollector<GroundImageState> get groundImageCollector =>
+      parent.groundImageCollector;
+  @override
+  OverlayCollector<RasterLayerState> get rasterLayerCollector =>
+      parent.rasterLayerCollector;
+  @override
+  PolylineTilingOptions? get polylineTilingOptions =>
+      parent.polylineTilingOptions;
+  @override
+  set polylineTilingOptions(PolylineTilingOptions? value) =>
+      parent.polylineTilingOptions = value;
+  @override
+  CircleTilingOptions? get circleTilingOptions => parent.circleTilingOptions;
+  @override
+  set circleTilingOptions(CircleTilingOptions? value) =>
+      parent.circleTilingOptions = value;
+  @override
+  MapContentDeclarations get declared => parent.declared;
+  @override
+  MapOverlayRegistry buildRegistry() => parent.buildRegistry();
+  @override
+  Future<void> dispose() async {}
 
   @override
   void marker(MarkerState state) => parent.marker(state);

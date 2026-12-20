@@ -102,8 +102,12 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   bool _announced = false;
   int _styleEpoch = 0;
   String? _loadedStyle;
-  bool _needsComposition = false;
   Timer? _cameraTick;
+
+  /// What [MapLibreMapView.content] declares, collected per overlay kind and
+  /// rendered through [_binder] while a style is loaded.
+  final _scope = MapLibreMapViewScope();
+  late final _binder = MapViewBinder(_scope, onError: _report);
 
   final _animationLayer = MarkerAnimationLayer();
   final _styleEffect = MapViewStyleEffect();
@@ -149,6 +153,8 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   void _designChanged() {
     if (_loadedStyle != widget.state.mapDesignType.styleJsonURL) {
       _styleTarget?.invalidate();
+      // Overlays render again once the new style is in (_onStyle).
+      _binder.unbindOverlays();
       // The new style replaces the current one from here on, as android-sdk
       // sees `map.style` go null on setStyle: overlays wait for restoreStyle
       // instead of touching a style that is going away (maplibre_gl's web
@@ -233,7 +239,6 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
       },
     );
     controller.holder.size = _size;
-    controller.setMarkerAnimationOverlayHost(_animationLayer);
     _controller = controller;
     final target = MapLibreStyleMutationTarget(native, onError: _report);
     _styleTarget = target;
@@ -268,7 +273,9 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         await _styleTarget?.flush();
         if (!mounted || epoch != _styleEpoch) return;
         _loadedStyle = style;
-        if (_announced && _needsComposition) await _compose(controller);
+        // Renders what the collectors hold, content declared while the style
+        // was loading included.
+        _binder.bindOverlays(controller, markerAnimations: _animationLayer);
         if (!mounted || epoch != _styleEpoch) return;
         controller.notifyStyleLoaded();
         if (!mounted || epoch != _styleEpoch) return;
@@ -310,18 +317,15 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
     return _pending = _pending.then(
       (_) => _run(() async {
         if (!mounted || controller != _controller) return;
-        // Native layers disappear while the new style is loading.
-        _needsComposition =
-            _loadedStyle != widget.state.mapDesignType.styleJsonURL;
-        if (_needsComposition) return;
-        final scope = MapLibreMapViewScope();
-        widget.content?.call(scope);
         final host = _contentHost ??= MapContentHost(
           controller: controller,
           serviceRegistry: widget.state.serviceRegistry,
           recompose: () => _compose(controller),
         );
-        await scope.apply(controller, host: host);
+        await _binder.applyContent(
+          () => widget.content?.call(_scope),
+          host: host,
+        );
       }),
     );
   }
@@ -389,8 +393,12 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
     _cameraTick?.cancel();
     _disposeContentHost();
     final controller = _controller;
-    if (controller != null) widget.state.detachController(controller);
-    _controller?.destroy();
+    if (controller != null) {
+      _binder.destroy(controller, [widget.state]);
+    } else {
+      _binder.unbindOverlays();
+    }
+    unawaited(_scope.dispose());
     _animationLayer.dispose();
     final server = _server;
     if (server != null) unawaited(server.stop());

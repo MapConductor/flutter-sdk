@@ -1,0 +1,300 @@
+import 'dart:async';
+
+import '../circle/circle.dart';
+import '../circle/sync_circle_state.dart';
+import '../controller/base_map_view_controller.dart';
+import '../internal_map_conductor_api.dart';
+import '../marker/marker.dart';
+import '../marker/marker_animation_overlay.dart';
+import '../marker/marker_rendering_support.dart';
+import '../marker/sync_marker_state.dart';
+import '../overlay_collector.dart';
+import '../owned_overlays.dart';
+import '../polygon/polygon.dart';
+import '../polygon/sync_polygon_state.dart';
+import '../polyline/polyline.dart';
+import '../polyline/sync_polyline_state.dart';
+import 'camera_restriction.dart';
+import 'map_service_registry.dart';
+import 'map_ui_settings.dart';
+import 'map_view_scope.dart';
+import 'map_view_state.dart';
+import 'vector_style_mutation_support.dart';
+import 'vector_style_support.dart';
+
+/// What a map view does with its controller, without any UI: every
+/// provider's map view calls this instead of wiring the controller itself.
+/// The Flutter counterpart of android-sdk-core's `MapViewBinder`;
+/// ios-sdk-core and js-sdk-core have the same class (MapConductor/parity
+/// manifest).
+///
+/// The map view still decides *when* (the style is loaded, the view leaves);
+/// this decides *what*. It holds no map state: what it needs from one is
+/// passed in.
+///
+/// Flutter runs a map's `content` on every rebuild, as SwiftUI does on iOS, so
+/// this also has [applyContent] (iOS's `apply(content)`): what a run declares
+/// goes through [OwnedOverlays] (an id keeps its first object, which takes
+/// the new values) into [MapViewScope]'s collectors. The collectors then
+/// render through [registry] and send in-place changes to the controller, as
+/// on android.
+@InternalMapConductorApi()
+class MapViewBinder {
+  MapViewBinder(
+    this.scope, {
+    MapOverlayRegistry? registry,
+    this.markers = true,
+    this.onError,
+  }) : registry = registry ?? scope.buildRegistry();
+
+  /// Where a render that throws is reported (the view's `onError`). Without
+  /// it the error goes to the zone, as an uncaught async error.
+  final void Function(Object error, StackTrace stack)? onError;
+
+  final MapViewScope scope;
+
+  /// What the collectors render through. Fixed for the life of the view.
+  final MapOverlayRegistry registry;
+
+  /// false when the host hands markers to the controller itself: marker
+  /// updates are not routed and no marker animation host is set.
+  final bool markers;
+
+  final _markers = OwnedOverlays<MarkerState>(syncMarkerState);
+  final _circles = OwnedOverlays<CircleState>(syncCircleState);
+  final _polylines = OwnedOverlays<PolylineState>(syncPolylineState);
+  final _polygons = OwnedOverlays<PolygonState>(syncPolygonState);
+  final _handed = <Object, List<ComponentState>>{};
+
+  BaseMapViewController? _bound;
+
+  /// [applyContent] has run. Until then nothing is rendered: a view without
+  /// `content` leaves the controller to the app (pages that call
+  /// `compositionMarkers` themselves), and an empty render on bind would
+  /// take their overlays off.
+  bool _applied = false;
+
+  /// The value each overlay last rendered, across binds. Binding again
+  /// after a style reload does not render it again: the controller restores
+  /// what it had, and rendering what the collectors held would take off
+  /// overlays the app added to the controller itself.
+  final _lastRendered = <MapOverlayInterface<ComponentState>, Object>{};
+  final _renderers = <_OverlayRenderer>[];
+
+  /// Runs [declare] (one run of the view's `content` against [scope]) and
+  /// hands what it declared to the collectors. While bound, completes once
+  /// that has been rendered (as a map view's composition did before the
+  /// binder: `onMapReady` sees the content on the map). [host] keeps the
+  /// contributions' effects across runs; it receives this run's
+  /// contributions first, so that what the effects show is part of it.
+  ///
+  /// An id keeps the object that first brought it ([OwnedOverlays]). Ground
+  /// images and raster layers have no bulk form; the object declared now is
+  /// the one on the map, as on android.
+  Future<void> applyContent(void Function() declare,
+      {MapContentHost? host}) async {
+    _applied = true;
+    final declared = scope.declared..clear();
+    declare();
+    if (host != null) {
+      final contributions = List.of(declared.contributions);
+      await host.reconcile(contributions);
+      host.emit(scope);
+    }
+    _hand(scope.markerCollector, _owned(_markers, declared.markers));
+    _hand(scope.circleCollector, _owned(_circles, declared.circles));
+    _hand(scope.polylineCollector, _owned(_polylines, declared.polylines));
+    _hand(scope.polygonCollector, _owned(_polygons, declared.polygons));
+    _hand(scope.groundImageCollector, (List.of(declared.groundImages), false));
+    _hand(scope.rasterLayerCollector, (List.of(declared.rasterLayers), false));
+    declared.clear();
+    await _rendered();
+  }
+
+  /// Completes when every renderer has rendered what it was offered so far.
+  Future<void> _rendered() async {
+    // The flows deliver to their listeners asynchronously.
+    await Future<void>.delayed(Duration.zero);
+    for (final renderer in List.of(_renderers)) {
+      await renderer.idle;
+    }
+  }
+
+  /// The list as it goes to the map, and whether values changed in objects
+  /// already there.
+  (List<S>, bool) _owned<S extends ComponentState>(
+      OwnedOverlays<S> owned, List<S> declared) {
+    final change = owned.set(List.of(declared));
+    return (change.states, change.copied.isNotEmpty);
+  }
+
+  /// Hands [list] to [collector] unless it is the list handed last time,
+  /// object for object, and no value was copied into those objects (the
+  /// copies are silent: only a new hand-over makes the renderer look).
+  void _hand<S extends ComponentState>(
+      OverlayCollector<S> collector, (List<S>, bool) handing) {
+    final (list, copied) = handing;
+    final last = _handed[collector];
+    if (!copied && last != null && _sameObjects(last, list)) return;
+    _handed[collector] = list;
+    collector.replaceAll(list);
+  }
+
+  static bool _sameObjects(List<Object?> a, List<Object?> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
+  /// The map's style is loaded and [controller] draws on it: render what the
+  /// collectors hold now (once [applyContent] has run) and whenever it changes, send in-place state
+  /// changes to the controller, and show marker animations through
+  /// [markerAnimations]. Until [unbindOverlays].
+  void bindOverlays(
+    BaseMapViewController controller, {
+    MarkerAnimationOverlayHost? markerAnimations,
+  }) {
+    unbindOverlays();
+    _bound = controller;
+    if (markers) {
+      scope.markerCollector.setUpdateHandler((state) async {
+        if (controller.hasMarker(state)) await controller.updateMarker(state);
+      });
+    }
+    scope.circleCollector.setUpdateHandler((state) async {
+      if (controller.hasCircle(state)) await controller.updateCircle(state);
+    });
+    scope.polylineCollector.setUpdateHandler((state) async {
+      if (controller.hasPolyline(state)) await controller.updatePolyline(state);
+    });
+    scope.polygonCollector.setUpdateHandler((state) async {
+      if (controller.hasPolygon(state)) await controller.updatePolygon(state);
+    });
+    scope.groundImageCollector.setUpdateHandler((state) async {
+      if (controller.hasGroundImage(state)) {
+        await controller.updateGroundImage(state);
+      }
+    });
+    scope.rasterLayerCollector.setUpdateHandler((state) async {
+      if (controller.hasRasterLayer(state)) {
+        await controller.updateRasterLayer(state);
+      }
+    });
+    if (markers) controller.setMarkerAnimationOverlayHost(markerAnimations);
+    for (final overlay in registry.getAll()) {
+      _renderers.add(
+          _OverlayRenderer(overlay, controller, onError, () => _applied,
+              _lastRendered));
+    }
+  }
+
+  /// Stops what [bindOverlays] started. The overlays stay on the map.
+  void unbindOverlays() {
+    for (final renderer in _renderers) {
+      renderer.cancel();
+    }
+    _renderers.clear();
+    final controller = _bound;
+    if (controller == null) return;
+    _bound = null;
+    if (markers) {
+      controller.setMarkerAnimationOverlayHost(null);
+      scope.markerCollector.setUpdateHandler(null);
+    }
+    scope.circleCollector.setUpdateHandler(null);
+    scope.polylineCollector.setUpdateHandler(null);
+    scope.polygonCollector.setUpdateHandler(null);
+    scope.groundImageCollector.setUpdateHandler(null);
+    scope.rasterLayerCollector.setUpdateHandler(null);
+  }
+
+  /// The gesture flags, now. Call again whenever they change.
+  void applyUISettings(
+          BaseMapViewController controller, MapUISettings settings) =>
+      controller.applyUISettings(settings);
+
+  /// null lifts it. Call again whenever it changes.
+  void applyCameraRestriction(
+          BaseMapViewController controller, CameraRestriction? restriction) =>
+      controller.setCameraRestriction(restriction);
+
+  /// The view is leaving: destroy [controller] and make the states let go of
+  /// it. A state lets go only if this controller is the one attached to it.
+  void destroy(BaseMapViewController controller,
+      [List<MapViewState<Object?>?> states = const []]) {
+    unbindOverlays();
+    controller.destroy();
+    for (final state in states.toSet()) {
+      state?.detachController(controller);
+    }
+  }
+
+  /// Takes back what the provider registered on the state for this map,
+  /// leaving others' capabilities.
+  void releaseServices(MutableMapServiceRegistry registry) {
+    registry.remove(MarkerRenderingSupportKey);
+    registry.remove(VectorStyleSupportKey);
+    registry.remove(VectorStyleMutationSupportKey);
+  }
+}
+
+/// One overlay's flow rendered into a controller. A newer value replaces one
+/// waiting to be rendered (Kotlin's `collectLatest`); one already rendering
+/// finishes first, since a Dart future cannot be cancelled.
+class _OverlayRenderer {
+  _OverlayRenderer(this.overlay, this.controller, this.onError, this.active,
+      this.lastRendered) {
+    _subscription = overlay.flow.stream.listen(_offer);
+  }
+
+  final MapOverlayInterface<ComponentState> overlay;
+  final BaseMapViewController controller;
+  final void Function(Object, StackTrace)? onError;
+
+  /// false: values are not rendered (no content has been applied yet).
+  final bool Function() active;
+  final Map<MapOverlayInterface<ComponentState>, Object> lastRendered;
+  late final StreamSubscription<Map<String, ComponentState>> _subscription;
+  Map<String, ComponentState>? _next;
+  bool _rendering = false;
+  Future<void> _draining = Future.value();
+
+  /// Completes when what was offered so far has been rendered.
+  Future<void> get idle => _draining;
+  bool _cancelled = false;
+
+  void _offer(Map<String, ComponentState> value) {
+    if (!active() || identical(lastRendered[overlay], value)) return;
+    _next = value;
+    if (!_rendering) _draining = _drain();
+  }
+
+  Future<void> _drain() async {
+    _rendering = true;
+    try {
+      while (!_cancelled) {
+        final value = _next;
+        if (value == null) break;
+        _next = null;
+        lastRendered[overlay] = value;
+        try {
+          await overlay.render(value, controller);
+        } catch (error, stack) {
+          final report = onError;
+          if (report == null) rethrow;
+          report(error, stack);
+        }
+      }
+    } finally {
+      _rendering = false;
+    }
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _next = null;
+    unawaited(_subscription.cancel());
+  }
+}
