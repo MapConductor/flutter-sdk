@@ -8,6 +8,7 @@ import '../features/geo_point.dart';
 import '../features/geo_rect_bounds.dart';
 import '../map/map_camera_position_base.dart';
 import '../mutex.dart';
+import '../overlay_added_tracker.dart';
 import 'marker.dart';
 import 'marker_draw_order.dart';
 import 'marker_draw_order_receiver.dart';
@@ -40,6 +41,10 @@ class StrategyMarkerController<ActualMarker> extends SlottedOverlayController<
 
   GeoRectBounds? _lastKnownBounds;
   Map<String, MarkerState>? _pendingStates;
+
+  /// The ids of the last hand-over, all of which the strategy has (see
+  /// [_took]).
+  Set<String> _handed = const {};
   bool _destroyed = false;
   @override
   MarkerManager<ActualMarker> get markerManager => strategy.markerManager;
@@ -51,18 +56,47 @@ class StrategyMarkerController<ActualMarker> extends SlottedOverlayController<
   OverlayHit? resolveTap(GeoPointInterface position) => null;
 
   @override
-  Future<void> add(List<MarkerState> data) {
+  Future<void> add(List<MarkerState> data) async {
     final snapshot = List<MarkerState>.of(data);
-    return _mutex.withLock(() async {
-      if (_destroyed) return;
+    final added = await _mutex.withLock(() async {
+      if (_destroyed) return const <MarkerState>[];
       final bounds = _lastKnownBounds;
       if (bounds == null) {
         _pendingStates = {for (final state in snapshot) state.id: state};
-        return;
+        return const <MarkerState>[];
       }
       _pendingStates = null;
       await strategy.onAdd(snapshot, bounds, renderer);
+      return _took(snapshot);
     });
+    _notifyAdded(added);
+  }
+
+  /// [data] was handed to the strategy: the states new since the last
+  /// hand-over. A state is on the map once the strategy has it. A clustering
+  /// strategy draws it as itself or inside a cluster, and the members of a
+  /// cluster have no entity of their own, so the manager cannot tell. An id
+  /// that leaves the list is forgotten, so adding it again reports it again.
+  /// Same as android-sdk-core and js-sdk-core.
+  List<MarkerState> _took(List<MarkerState> data) {
+    final previous = _handed;
+    _handed = {for (final state in data) state.id};
+    return [
+      for (final state in data)
+        if (!previous.contains(state.id)) state,
+    ];
+  }
+
+  /// Outside the lock, as the other controllers report theirs: `onAdded`,
+  /// and the collections' add progress (a `markers(...)` inside a
+  /// MarkerClusterGroup gets its onAddEnd from this).
+  void _notifyAdded(List<MarkerState> states) {
+    if (states.isEmpty) return;
+    if (!OverlayAddedListeners.active &&
+        !states.any((state) => state.onAdded != null)) {
+      return;
+    }
+    notifyOverlaysAdded<MarkerState>(states, (state) => state.onAdded);
   }
 
   @override
@@ -79,18 +113,24 @@ class StrategyMarkerController<ActualMarker> extends SlottedOverlayController<
       });
 
   @override
-  Future<void> onCameraChanged(MapCameraPosition mapCameraPosition) =>
-      _mutex.withLock(() async {
-        if (_destroyed) return;
-        final bounds = mapCameraPosition.visibleRegion?.bounds;
-        if (bounds != null && !bounds.isEmpty) _lastKnownBounds = bounds;
-        await strategy.onCameraChanged(mapCameraPosition, renderer);
-        final pending = _pendingStates;
-        final viewport = _lastKnownBounds;
-        if (_destroyed || pending == null || viewport == null) return;
-        await strategy.onAdd(pending.values.toList(), viewport, renderer);
-        _pendingStates = null;
-      });
+  Future<void> onCameraChanged(MapCameraPosition mapCameraPosition) async {
+    final added = await _mutex.withLock(() async {
+      if (_destroyed) return const <MarkerState>[];
+      final bounds = mapCameraPosition.visibleRegion?.bounds;
+      if (bounds != null && !bounds.isEmpty) _lastKnownBounds = bounds;
+      await strategy.onCameraChanged(mapCameraPosition, renderer);
+      final pending = _pendingStates;
+      final viewport = _lastKnownBounds;
+      if (_destroyed || pending == null || viewport == null) {
+        return const <MarkerState>[];
+      }
+      final states = pending.values.toList();
+      await strategy.onAdd(states, viewport, renderer);
+      _pendingStates = null;
+      return _took(states);
+    });
+    _notifyAdded(added);
+  }
 
   @override
   Future<void> onDrawOrderFrameChanged(MarkerDrawOrderFrame frame) =>
@@ -110,6 +150,7 @@ class StrategyMarkerController<ActualMarker> extends SlottedOverlayController<
     final entities = markerManager.allEntities();
     if (entities.isNotEmpty) await renderer.onRemove(entities);
     strategy.clear();
+    _handed = const {};
     _pendingStates = null;
     await renderer.onPostProcess();
   }

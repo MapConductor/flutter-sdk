@@ -160,6 +160,25 @@ class _StrategyRenderer extends _Renderer {
   void onPostProcess() => events.add('post');
 }
 
+/// Takes every state into one cluster: no state gets an entity.
+class _OneClusterStrategy implements MarkerRenderingStrategyInterface<String> {
+  @override
+  final markerManager = MarkerManager<String>.defaultManager();
+  @override
+  void clear() => markerManager.clear();
+  @override
+  Future<bool> onAdd(List<MarkerState> data, GeoRectBounds viewport,
+          MarkerOverlayRendererInterface<String> renderer) async =>
+      true;
+  @override
+  Future<bool> onUpdate(MarkerState state, GeoRectBounds viewport,
+          MarkerOverlayRendererInterface<String> renderer) async =>
+      true;
+  @override
+  Future<void> onCameraChanged(MapCameraPosition cameraPosition,
+      MarkerOverlayRendererInterface<String> renderer) async {}
+}
+
 MapCameraPosition _camera(double longitude) => MapCameraPosition(
     position: GeoPoint.fromLatLong(0, longitude),
     zoom: 16,
@@ -318,6 +337,36 @@ void main() {
     events.clear();
     await view.compositionMarkers([east]);
     expect(events, ['native:east', 'post']);
+  });
+
+  test(
+      'strategy reports the states it takes, those a cluster swallows too, '
+      'and the ones held for the first camera when it comes', () async {
+    final heard = <String>[];
+    final remove = OverlayAddedListeners.add(
+        (states) => heard.addAll(states.map((state) => state.id)));
+    addTearDown(remove);
+    final controller = StrategyMarkerController(
+        strategy: _OneClusterStrategy(),
+        renderer: _StrategyRenderer(map.holder, events));
+    MarkerState marker(String id) => MarkerState(
+        id: id, position: point, onAdded: (s) => events.add('added:${s.id}'));
+    final m1 = marker('m1');
+    final m2 = marker('m2');
+    await controller.add([m1]); // no camera yet: held
+    expect(events, isEmpty);
+    await controller.onCameraChanged(_camera(0));
+    expect(events, ['added:m1']);
+    await controller.add([m1, m2]);
+    await controller.add([m1, m2]); // the same list again is not an add
+    expect(events, ['added:m1', 'added:m2']);
+    expect(heard, ['m1', 'm2']);
+    await controller.add([m2]);
+    await controller.add([m1, m2]); // left and came back: added again
+    await controller.clear(); // calls nothing
+    await controller.add([m2]);
+    expect(events.where((event) => event.startsWith('added:')),
+        ['added:m1', 'added:m2', 'added:m1', 'added:m2']);
   });
 
   test('native tags distinguish managed and unmanaged markers', () async {
