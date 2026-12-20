@@ -7,6 +7,7 @@ class OwnedOverlaysChange<S> {
     required this.added,
     required this.removedIds,
     required this.ids,
+    this.copied = const [],
   });
 
   /// The list as it goes to the map: each state replaced by the object that
@@ -21,6 +22,12 @@ class OwnedOverlaysChange<S> {
 
   /// Every id owned now.
   final Set<String> ids;
+
+  /// The owned states whose values changed by the copy: the ones the map
+  /// has to look at again although they are the same objects. (A Dart
+  /// addition: a Flutter content builds new objects with the same values on
+  /// every rebuild, and handing those over again each time would redraw.)
+  final List<S> copied;
 }
 
 /// The overlays one bulk overlay (`scope.markers(states)`,
@@ -58,6 +65,7 @@ class OwnedOverlays<S extends ComponentState> {
     final previous = _owned;
     final next = <String, S>{};
     final added = <S>[];
+    final copied = <S>[];
     List<S>? out;
     for (var index = 0; index < states.length; index++) {
       final state = states[index];
@@ -68,7 +76,9 @@ class OwnedOverlays<S extends ComponentState> {
       } else {
         next[state.id] = stable;
         if (!identical(stable, state)) {
-          stable.mutations.silently(() => sync(stable, state));
+          if (stable.mutations.silently(() => sync(stable, state))) {
+            copied.add(stable);
+          }
           // Copied only from the first object that differs.
           (out ??= states.sublist(0, index)).add(stable);
           continue;
@@ -86,6 +96,7 @@ class OwnedOverlays<S extends ComponentState> {
       added: added,
       removedIds: removedIds,
       ids: next.keys.toSet(),
+      copied: copied,
     );
   }
 

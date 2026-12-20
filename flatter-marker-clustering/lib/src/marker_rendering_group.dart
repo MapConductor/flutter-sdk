@@ -26,6 +26,15 @@ class MarkerRenderingGroup extends MapContentEffect {
   final MapContentContext _context;
   final MarkerRenderingSupport<Object?>? _renderingSupport;
   final _markerCollector = MarkerCollector();
+
+  /// The group's markers by id: an id keeps the object that first brought it
+  /// and a later one gives it its values, as for the map's own markers
+  /// (MapConductor/parity PLAN.md decision 3).
+  final _owned = OwnedOverlays<MarkerState>(syncMarkerState);
+
+  /// Values were copied into markers the strategy already has: the next
+  /// delivery must reach it even though the objects are the same.
+  bool _copied = false;
   StreamSubscription<Map<String, MarkerState>>? _collecting;
   StreamSubscription<bool>? _mapLoadedSubscription;
   bool _mapLoaded = true;
@@ -88,7 +97,9 @@ class MarkerRenderingGroup extends MapContentEffect {
       ..legColor = state.spiderfyLegColor
       ..legWidth = state.spiderfyLegWidth;
     pipeline.hulls.enabled = state.debugHullPolygons;
-    _markerCollector.replaceAll(markers);
+    final change = _owned.set(markers);
+    if (change.copied.isNotEmpty) _copied = true;
+    _markerCollector.replaceAll(change.states);
   }
 
   // Kotlin の `remember(state.clusterRadiusPx, …)` の鍵。
@@ -140,7 +151,10 @@ class MarkerRenderingGroup extends MapContentEffect {
     final pipeline = _pipeline;
     if (!_mapLoaded || pipeline == null || _disposed) return;
     final last = pipeline.lastAdded;
-    if (last != null &&
+    final copied = _copied;
+    _copied = false;
+    if (!copied &&
+        last != null &&
         last.length == markerMap.length &&
         markerMap.entries.every((entry) {
           final previous = last[entry.key];

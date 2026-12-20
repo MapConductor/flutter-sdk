@@ -23,6 +23,14 @@ void main() {
     expect(heard, 1);
   });
 
+  test('only a copy that changed a value is reported as copied', () {
+    final owned = OwnedOverlays<CircleState>(syncCircleState);
+    final first = circle('a', 1);
+    owned.set([first]);
+    expect(owned.set([circle('a', 1)]).copied, isEmpty);
+    expect(owned.set([circle('a', 2)]).copied, [same(first)]);
+  });
+
   test('the list is handed back as is when every object is the owned one', () {
     final owned = OwnedOverlays<CircleState>(syncCircleState);
     final list = [circle('a', 1), circle('b', 2)];

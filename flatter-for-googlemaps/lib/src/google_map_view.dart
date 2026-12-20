@@ -116,6 +116,11 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
   bool _announced = false;
   bool _disposed = false;
 
+  /// What [GoogleMapView.content] declares, collected per overlay kind and
+  /// rendered through [_binder] once the map is loaded.
+  final _scope = GoogleMapViewScope();
+  late final _binder = MapViewBinder(_scope, onError: _report);
+
   final _animationLayer = MarkerAnimationLayer();
   final _styleEffect = MapViewStyleEffect();
   void _applyStyle() {
@@ -256,7 +261,6 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
         polygonTiling: widget.polygonTiling,
         polylineTiling: widget.polylineTiling,
       );
-      controller.setMarkerAnimationOverlayHost(_animationLayer);
       controller.onUISettings = (settings) {
         if (mounted) widget.state.uiSettings = settings;
       };
@@ -285,6 +289,7 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
       await controller.syncCamera(idle: true);
       if (!mounted) return;
       controller.onMapLoaded();
+      _binder.bindOverlays(controller, markerAnimations: _animationLayer);
       if (widget.content != null) await _compose(controller);
       if (!mounted) return;
       await widget.onMapReady?.call(controller);
@@ -323,14 +328,15 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
     return _pending = _pending.then(
       (_) => _run(() async {
         if (!mounted || controller != _controller) return;
-        final scope = GoogleMapViewScope();
-        widget.content?.call(scope);
         final host = _contentHost ??= MapContentHost(
           controller: controller,
           serviceRegistry: widget.state.serviceRegistry,
           recompose: () => _compose(controller),
         );
-        await scope.apply(controller, host: host);
+        await _binder.applyContent(
+          () => widget.content?.call(_scope),
+          host: host,
+        );
       }),
     );
   }
@@ -376,8 +382,12 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
     _saved.dispose();
     _disposeContentHost();
     final controller = _controller;
-    if (controller != null) widget.state.detachController(controller);
-    controller?.destroy();
+    if (controller != null) {
+      _binder.destroy(controller, [widget.state]);
+    } else {
+      _binder.unbindOverlays();
+    }
+    unawaited(_scope.dispose());
     _map?.dispose();
     _animationLayer.dispose();
     final server = _server;

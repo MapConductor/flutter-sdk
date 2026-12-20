@@ -27,22 +27,30 @@ class StateMutationSignal {
 
   /// Writes made inside [silently] are not reported.
   bool _muted = false;
+  bool _heldBack = false;
 
-  /// Runs [block] without reporting its writes. For a caller that hands the
+  /// Runs [block] without reporting its writes; true when it wrote anything
+  /// (a write of an equal value is no write). For a caller that hands the
   /// written states over itself right after (`OwnedOverlays`, copying a
   /// list's values into the objects already on the map): the renderer then
   /// compares each state with what it drew, instead of hearing each write.
-  R silently<R>(R Function() block) {
+  bool silently(void Function() block) {
     _muted = true;
+    _heldBack = false;
     try {
-      return block();
+      block();
+      return _heldBack;
     } finally {
       _muted = false;
+      _heldBack = false;
     }
   }
 
   void notifyMutated() {
-    if (_muted) return;
+    if (_muted) {
+      _heldBack = true;
+      return;
+    }
     final listener = _listener;
     if (listener is StateMutationListener) {
       listener.onMutated(_source!);
