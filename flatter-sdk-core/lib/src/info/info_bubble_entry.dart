@@ -1,0 +1,28 @@
+import 'dart:ui' show Offset;
+
+import '../features/geo_point.dart';
+import '../marker/marker_icon.dart';
+
+/// A bubble on a map: what it is attached to and what it shows.
+///
+/// [content] is the UI layer's own handle for the bubble's content (the
+/// Flutter widget layer keeps a widget builder here); core never looks inside
+/// it. android-sdk-core's and js-sdk-core's `InfoBubbleEntry` have the same
+/// fields (MapConductor/parity manifest).
+class InfoBubbleEntry {
+  const InfoBubbleEntry({
+    required this.id,
+    required this.positionProvider,
+    this.icon,
+    this.tailOffset = const Offset(0.5, 1.0),
+    required this.content,
+  });
+
+  final String id;
+
+  /// Read whenever the bubble is placed, so it follows a moving marker.
+  final GeoPointInterface Function() positionProvider;
+  final MarkerIconInterface? icon;
+  final Offset tailOffset;
+  final Object content;
+}
