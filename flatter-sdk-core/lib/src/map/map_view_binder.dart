@@ -3,6 +3,7 @@ import 'dart:async';
 import '../circle/circle.dart';
 import '../circle/sync_circle_state.dart';
 import '../controller/base_map_view_controller.dart';
+import '../controller/overlay_kind.dart';
 import '../info/info_bubble_entry.dart';
 import '../internal_map_conductor_api.dart';
 import '../marker/marker.dart';
@@ -15,6 +16,7 @@ import '../polygon/polygon.dart';
 import '../polygon/sync_polygon_state.dart';
 import '../polyline/polyline.dart';
 import '../polyline/sync_polyline_state.dart';
+import 'add_progress_host.dart';
 import 'camera_restriction.dart';
 import 'map_service_registry.dart';
 import 'map_ui_settings.dart';
@@ -110,10 +112,22 @@ class MapViewBinder {
       await host.reconcile(contributions);
       host.emit(scope);
     }
-    _hand(scope.markerCollector, _owned(_markers, declared.markers));
-    _hand(scope.circleCollector, _owned(_circles, declared.circles));
-    _hand(scope.polylineCollector, _owned(_polylines, declared.polylines));
-    _hand(scope.polygonCollector, _owned(_polygons, declared.polygons));
+    final copied = <String>{};
+    final markers = _owned(_markers, declared.markers, copied);
+    final circles = _owned(_circles, declared.circles, copied);
+    final polylines = _owned(_polylines, declared.polylines, copied);
+    final polygons = _owned(_polygons, declared.polygons, copied);
+    // Before the hand-over, so that no arrival comes ahead of it.
+    _trackProgress(declared.addProgress, copied, {
+      OverlayKind.Marker: markers.$1,
+      OverlayKind.Circle: circles.$1,
+      OverlayKind.Polyline: polylines.$1,
+      OverlayKind.Polygon: polygons.$1,
+    });
+    _hand(scope.markerCollector, markers);
+    _hand(scope.circleCollector, circles);
+    _hand(scope.polylineCollector, polylines);
+    _hand(scope.polygonCollector, polygons);
     _hand(scope.groundImageCollector, (List.of(declared.groundImages), false));
     _hand(scope.rasterLayerCollector, (List.of(declared.rasterLayers), false));
     _showInfoBubbles(declared.infoBubbles);
@@ -147,11 +161,41 @@ class MapViewBinder {
   }
 
   /// The list as it goes to the map, and whether values changed in objects
-  /// already there.
+  /// already there (their ids are added to [copied]).
   (List<S>, bool) _owned<S extends ComponentState>(
-      OwnedOverlays<S> owned, List<S> declared) {
+      OwnedOverlays<S> owned, List<S> declared, Set<String> copied) {
     final change = owned.set(List.of(declared));
+    for (final state in change.copied) {
+      copied.add(state.id);
+    }
     return (change.states, change.copied.isNotEmpty);
+  }
+
+  /// Hands the scope's add-progress trackers this run's declarations, each
+  /// state replaced by the object that goes to the map with its id (the one
+  /// the map reports as added). A state the collectors do not get (a
+  /// cluster group's) stays as declared.
+  void _trackProgress(List<AddProgressRequest> requests, Set<String> copied,
+      Map<OverlayKind, List<ComponentState>> handing) {
+    if (requests.isEmpty && scope.addProgress.size == 0) return;
+    final byKind = <OverlayKind, Map<String, ComponentState>>{};
+    scope.addProgress.sync([
+      for (final request in requests)
+        AddProgressRequest(
+          kind: request.kind,
+          callbacks: request.callbacks,
+          key: request.key,
+          states: () {
+            final owned = byKind[request.kind] ??= {
+              for (final state in handing[request.kind] ?? const [])
+                state.id: state,
+            };
+            return [
+              for (final state in request.states) owned[state.id] ?? state,
+            ];
+          }(),
+        ),
+    ], copied: copied);
   }
 
   /// Hands [list] to [collector] unless it is the list handed last time,
@@ -225,6 +269,7 @@ class MapViewBinder {
           markerAnimations ?? scope.markerAnimations);
     }
     infoBubbles?.syncInfoBubbles(scope.infoBubbles);
+    scope.addProgress.bind(controller);
     for (final overlay in registry.getAll()) {
       _renderers.add(
           _OverlayRenderer(overlay, controller, onError, _untouched[overlay],
@@ -251,6 +296,7 @@ class MapViewBinder {
     scope.markerAnimations.finishAll();
     _infoBubbleHost?.unbind();
     _infoBubbleHost = null;
+    scope.addProgress.unbind();
     scope.circleCollector.setUpdateHandler(null);
     scope.polylineCollector.setUpdateHandler(null);
     scope.polygonCollector.setUpdateHandler(null);

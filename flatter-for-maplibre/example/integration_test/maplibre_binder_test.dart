@@ -145,4 +145,105 @@ void main() {
     await tailAt(east);
     expect(errors, isEmpty);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  testWidgets('content collections report their add progress', (
+    tester,
+  ) async {
+    const center = GeoPoint.fromLatLong(35.681236, 139.767125);
+    const style =
+        '{"version":8,"sources":{},"layers":[{"id":"base","type":"background","paint":{"background-color":"#e7edf4"}}]}';
+    final errors = <Object>[];
+    final ready = Completer<MapLibreViewController>();
+    final state = MapLibreViewState(
+      mapDesignType: MapLibreDesign(id: 'test', styleJsonURL: style),
+      initialCameraPosition: MapCameraPosition(position: center, zoom: 12),
+    );
+    final calls = <String>[];
+    var count = 300;
+
+    // New objects on every build, as a widget's build makes them.
+    List<CircleState> circles() => [
+      for (var i = 0; i < count; i++)
+        CircleState(
+          id: 'c$i',
+          center: GeoPoint.fromLatLong(
+            center.latitude + (i ~/ 20 - 7) * 0.004,
+            center.longitude + (i % 20 - 10) * 0.004,
+          ),
+          radiusMeters: 120,
+        ),
+    ];
+    List<MarkerState> markers() => [
+      for (var i = 0; i < count ~/ 10; i++)
+        MarkerState(
+          id: 'm$i',
+          position: GeoPoint.fromLatLong(
+            center.latitude,
+            center.longitude + (i - 15) * 0.004,
+          ),
+        ),
+    ];
+
+    Widget view() => MaterialApp(
+      home: Scaffold(
+        body: MapLibreMapView(
+          state: state,
+          content: (scope) => scope
+            ..circles(
+              circles(),
+              onAddStart: (total) => calls.add('circles start $total'),
+              onAddEnd: (total) => calls.add('circles end $total'),
+            )
+            ..markers(
+              markers(),
+              onAddStart: (total) => calls.add('markers start $total'),
+              onAddEnd: (total) => calls.add('markers end $total'),
+            ),
+          onMapReady: ready.complete,
+          onError: (error, _) => errors.add(error),
+        ),
+      ),
+    );
+
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 200 && !done(); i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.pumpWidget(view());
+    for (var i = 0; i < 100 && !ready.isCompleted && errors.isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await ready.future.timeout(const Duration(seconds: 30));
+    await until(
+      () =>
+          calls.contains('circles end 300') &&
+          calls.contains('markers end 30'),
+    );
+    expect(calls, containsAll(['circles start 300', 'markers start 30']));
+    expect(calls, containsAll(['circles end 300', 'markers end 30']));
+
+    // A rebuild with the same values hands nothing over.
+    calls.clear();
+    await tester.pumpWidget(view());
+    await until(() => false);
+    expect(calls, isEmpty);
+
+    // More states: only the new ones count.
+    count = 400;
+    await tester.pumpWidget(view());
+    await until(
+      () =>
+          calls.contains('circles end 100') &&
+          calls.contains('markers end 10'),
+    );
+    expect(calls, [
+      'circles start 100',
+      'markers start 10',
+      ...calls.skip(2),
+    ]);
+    expect(calls, containsAll(['circles end 100', 'markers end 10']));
+    expect(errors, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

@@ -159,6 +159,22 @@ class _MarkerClusterGroupContentScope extends ForwardingMapViewScope {
   @override
   void marker(MarkerState state) => collected.add(state);
 
+  /// The callbacks are kept as android's `Markers(...)` inside a group keeps
+  /// them: the group's markers go to the group, not to the map's collector.
   @override
-  void markers(Iterable<MarkerState> states) => collected.addAll(states);
+  void markers(
+    Iterable<MarkerState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      collected.addAll(declared.progress(
+          OverlayKind.Marker,
+          states,
+          AddProgressCallbacks(
+              onAddStart: onAddStart,
+              onAddProgress: onAddProgress,
+              onAddEnd: onAddEnd),
+          progressKey));
 }

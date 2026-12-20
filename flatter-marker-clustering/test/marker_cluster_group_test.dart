@@ -18,18 +18,37 @@ class _Sink implements MapViewScope {
   final polygonStates = <PolygonState>[];
   final contributions = <MapContentContribution>[];
   @override
+  final declared = MapContentDeclarations();
+  @override
   void marker(MarkerState state) => markerStates.add(state);
   @override
-  void markers(Iterable<MarkerState> states) => markerStates.addAll(states);
+  void markers(
+    Iterable<MarkerState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) => markerStates.addAll(states);
   @override
   void polyline(PolylineState state) => polylineStates.add(state);
   @override
-  void polylines(Iterable<PolylineState> states) =>
-      polylineStates.addAll(states);
+  void polylines(
+    Iterable<PolylineState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) => polylineStates.addAll(states);
   @override
   void polygon(PolygonState state) => polygonStates.add(state);
   @override
-  void polygons(Iterable<PolygonState> states) => polygonStates.addAll(states);
+  void polygons(
+    Iterable<PolygonState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) => polygonStates.addAll(states);
   @override
   void contribute(MapContentContribution contribution) =>
       contributions.add(contribution);

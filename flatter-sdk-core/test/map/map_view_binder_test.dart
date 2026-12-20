@@ -354,6 +354,63 @@ void main() {
       expect(scope.markerAnimations.entries, isEmpty);
     },
   );
+
+  group('add progress', () {
+    late List<String> calls;
+    void declare(List<String> ids) => scope.markers(
+          [for (final id in ids) MarkerState(id: id, position: _point)],
+          onAddStart: (total) => calls.add('start $total'),
+          onAddProgress: (added, total) => calls.add('progress $added/$total'),
+          onAddEnd: (total) => calls.add('end $total'),
+        );
+    // Past AddProgressTracker.settleMs.
+    Future<void> quiet() =>
+        Future<void>.delayed(const Duration(milliseconds: 600));
+
+    setUp(() => calls = []);
+
+    test('a collection reports its states reaching the map', () async {
+      binder.bindOverlays(controller);
+      await binder.applyContent(() => declare(['a', 'b']));
+      await quiet();
+      expect(calls, ['start 2', 'progress 2/2', 'end 2']);
+    });
+
+    test('a rebuild with the same values calls nothing', () async {
+      binder.bindOverlays(controller);
+      await binder.applyContent(() => declare(['a', 'b']));
+      await quiet();
+      calls.clear();
+      // New objects, the same ids and values: the objects on the map stay.
+      await binder.applyContent(() => declare(['a', 'b']));
+      await quiet();
+      expect(calls, isEmpty);
+    });
+
+    test('a list with new states counts only those', () async {
+      binder.bindOverlays(controller);
+      await binder.applyContent(() => declare(['a', 'b']));
+      await quiet();
+      calls.clear();
+      await binder.applyContent(() => declare(['a', 'b', 'c']));
+      await quiet();
+      expect(calls, ['start 1', 'progress 1/1', 'end 1']);
+    });
+
+    test('a collection that leaves content stops being tracked', () async {
+      binder.bindOverlays(controller);
+      await binder.applyContent(() => declare(['a']));
+      expect(scope.addProgress.size, 1);
+      await binder.applyContent(() {});
+      expect(scope.addProgress.size, 0);
+      // Without callbacks a collection is not tracked at all.
+      await binder.applyContent(() => scope.markers(
+          [MarkerState(id: 'a', position: _point)]));
+      expect(scope.addProgress.size, 0);
+      await quiet();
+      expect(calls, ['start 1']);
+    });
+  });
 }
 
 class _Failing extends _Recorder {
