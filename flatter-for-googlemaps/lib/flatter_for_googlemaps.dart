@@ -1,4 +1,4 @@
-export 'package:flatter_sdk_core/flatter_sdk_core.dart';
+export 'package:flatter_sdk_widgets/flatter_sdk_widgets.dart';
 export 'package:flatter_icons/flatter_icons.dart';
 
 export 'src/geo_point.dart';

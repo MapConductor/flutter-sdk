@@ -111,10 +111,56 @@ extension PinPages on DemoState {
     await c.compositionMarkers(items);
   }
 
-  Iterable<Widget> pinOverlays() sync* {
+  /// The page's bubbles, declared in the map's `content` (the SDK places
+  /// them and keeps them on their markers): the selected pins', the clicked
+  /// shape's and the inspected feature's. The pins and shapes themselves are
+  /// handed to the controller, which `content` leaves alone.
+  void bubbles(MapViewScope scope) {
+    pinBubbles(scope);
+    if (geometry.click != null &&
+        geometry.drops.isNotEmpty &&
+        id != 'polyline-click') {
+      scope.infoBubble(marker: geometry.drops.last, child: Text(status));
+    }
+    final at = inspected;
+    if (at != null && details.isNotEmpty) inspectedBubble(scope, at);
+  }
+
+  /// A data feature's details, above the marker drawn there (the features
+  /// are style layers, not marker states).
+  void inspectedBubble(MapViewScope scope, GeoPoint at) =>
+      scope.declareInfoBubble(
+        InfoBubbleEntry(
+          id: 'inspected',
+          positionProvider: () => at,
+          content: Padding(
+            padding: EdgeInsets.only(
+              bottom: id == 'marker-streettree' ? 5 : 24,
+            ),
+            child: InfoBubble(
+              child: InkWell(
+                onTap: () {
+                  if (id.startsWith('marker-postoffice'))
+                    state.moveCameraTo(
+                      MapCameraPosition(position: at, zoom: 18, tilt: 30),
+                      durationMillis: 2000,
+                    );
+                },
+                child: Text(
+                  [
+                    details['name'],
+                    details['address'],
+                  ].whereType<String>().join('\n'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  void pinBubbles(MapViewScope scope) {
     final m = pinsModel;
-    for (final (i, p) in anchors.indexed) {
-      final marker = m.items[i];
+    for (final (i, marker) in m.items.indexed) {
       if (!m.selected.contains(i)) continue;
       final multiple = id == 'multiple-info-bubbles',
           styled = id == 'styled-info-bubble';
@@ -125,78 +171,76 @@ extension PinPages on DemoState {
           : marker.extra.toString();
       final rich = id == 'rich-content-info-bubble',
           simple = id == 'simple-info-bubble';
-      yield CustomSingleChildLayout(
-        delegate: _BubbleLayout(p, icon: marker.icon),
-        child: InfoBubble(
-          onTap: multiple
-              ? () {
-                  m.selected.remove(i);
-                  refresh();
-                }
-              : null,
-          bubbleColor: styled
-              ? Color(m.colors[0])
-              : dark
-              ? Colors.black
-              : Colors.white,
-          borderColor: styled ? Color(m.colors[1]) : Colors.black,
-          borderWidth: styled ? m.values[0] : 2,
-          contentPadding: styled
-              ? 10
-              : rich
-              ? 16
-              : 8,
-          cornerRadius: styled
-              ? 6
-              : rich
-              ? 12
-              : 4,
-          child: Container(
-            width: rich ? 200 : null,
-            padding: simple ? const EdgeInsets.all(4) : null,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  content,
-                  style: TextStyle(
-                    color: simple
-                        ? Theme.of(context).colorScheme.primary
-                        : styled
-                        ? Color(m.colors[2])
-                        : dark
-                        ? Colors.white
-                        : Colors.black,
-                    fontSize: basic || id == 'marker-label-position' ? 16 : 14,
-                    fontFamily: id == 'marker-label-position'
-                        ? 'monospace'
-                        : null,
-                  ),
+      scope.infoBubble(
+        marker: marker,
+        onTap: multiple
+            ? () {
+                m.selected.remove(i);
+                refresh();
+              }
+            : null,
+        bubbleColor: styled
+            ? Color(m.colors[0])
+            : dark
+            ? Colors.black
+            : Colors.white,
+        borderColor: styled ? Color(m.colors[1]) : Colors.black,
+        borderWidth: styled ? m.values[0] : 2,
+        contentPadding: styled
+            ? 10
+            : rich
+            ? 16
+            : 8,
+        cornerRadius: styled
+            ? 6
+            : rich
+            ? 12
+            : 4,
+        child: Container(
+          width: rich ? 200 : null,
+          padding: simple ? const EdgeInsets.all(4) : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                content,
+                style: TextStyle(
+                  color: simple
+                      ? Theme.of(context).colorScheme.primary
+                      : styled
+                      ? Color(m.colors[2])
+                      : dark
+                      ? Colors.white
+                      : Colors.black,
+                  fontSize: basic || id == 'marker-label-position' ? 16 : 14,
+                  fontFamily: id == 'marker-label-position'
+                      ? 'monospace'
+                      : null,
                 ),
-                if (multiple)
-                  const Text(
-                    'Tap to close',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                if (id == 'rich-content-info-bubble') ...[
-                  const Text(
-                    'A large urban park with gardens, museums, and recreational areas.',
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (int j = 0; j < 5; j++)
-                        Icon(
-                          Icons.star,
-                          color: j < 4 ? Colors.amber : Colors.grey,
-                          size: 16,
-                        ),
-                      const Text('4.5/5'),
-                    ],
-                  ),
-                ],
+              ),
+              if (multiple)
+                const Text(
+                  'Tap to close',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              if (id == 'rich-content-info-bubble') ...[
+                const Text(
+                  'A large urban park with gardens, museums, and recreational areas.',
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int j = 0; j < 5; j++)
+                      Icon(
+                        Icons.star,
+                        color: j < 4 ? Colors.amber : Colors.grey,
+                        size: 16,
+                      ),
+                    const Text('4.5/5'),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
       );

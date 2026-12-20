@@ -124,6 +124,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  flatter_sdk_widgets:
+    dependency: transitive
+    description:
+      path: "../flatter-sdk-widgets"
+      relative: true
+    source: path
+    version: "0.1.0"
   flutter:
     dependency: "direct main"
     description: flutter

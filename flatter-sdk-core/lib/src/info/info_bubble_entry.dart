@@ -26,3 +26,22 @@ class InfoBubbleEntry {
   final Offset tailOffset;
   final Object content;
 }
+
+/// What shows a map's bubbles on screen: the widget layer's `InfoBubbleLayer`,
+/// which needs the map's projection. The map view makes it and hands it to
+/// `MapViewBinder.bindOverlays`; the binder tells it what to show and when a
+/// marker moved. ios-sdk-core's `InfoBubbleHost` (MapConductor/parity
+/// manifest); on android the Compose layer reads `MapViewScope.bubbleFlow`.
+abstract interface class InfoBubbleHost {
+  /// The bubbles to show now; any other goes.
+  void syncInfoBubbles(List<InfoBubbleEntry> entries);
+
+  /// The marker with this id moved: place its bubble again.
+  void updateInfoBubblePosition(String id);
+
+  /// Place every bubble again (the camera or the markers moved).
+  void updateAllLayouts();
+
+  /// Take every bubble off the screen.
+  void unbind();
+}

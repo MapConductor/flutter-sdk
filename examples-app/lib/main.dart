@@ -226,7 +226,6 @@ class DemoState extends State<Demo> {
   Timer? rasterTimer;
   Map details = {};
   GeoPoint? inspected;
-  Offset? infoPosition;
   final biodiversity = Biodiversity();
   final geometry = GeometryModel();
   final campus = CampusModel();
@@ -236,7 +235,6 @@ class DemoState extends State<Demo> {
   bool selecting = false;
   Timer? timer, clearBounds;
   double tilt = 0;
-  List<Offset> anchors = [];
   final pinsModel = PinModel();
   bool get bubble =>
       id.contains('bubble') ||
@@ -295,7 +293,6 @@ class DemoState extends State<Demo> {
       if (inspectionPage) {
         details = {};
         inspected = null;
-        infoPosition = null;
         refresh();
         return;
       }
@@ -359,12 +356,6 @@ class DemoState extends State<Demo> {
 
   Future<void> readCamera() async {
     if (!mounted || controller == null) return;
-    if (bubble) {
-      anchors = await Future.wait(
-        pinsModel.items.map((m) => c.screenOffset(m.position)),
-      );
-      refresh();
-    }
     if (id == 'map-visibleregion') {
       final b = (await c.visibleRegionAsync()).bounds;
       String pos(GeoPointInterface p) =>
@@ -380,16 +371,6 @@ class DemoState extends State<Demo> {
 
   void changed(MapCameraPosition camera) {
     if (!ready) return;
-    if (inspected != null)
-      unawaited(
-        c.screenOffset(inspected!).then((value) {
-          if (inspected != null) {
-            infoPosition = value;
-            refresh();
-          }
-        }),
-      );
-    if (geometry.click != null) unawaited(projectClick());
     if (sync) syncChanged(false, camera);
     if (id == 'tilt-map' || id == 'camera-restriction')
       message(
@@ -457,6 +438,9 @@ class DemoState extends State<Demo> {
       onMapReady: start,
       onError: fail,
       onCameraChanged: changed,
+      content: bubble || geometryPages.contains(id) || inspectionPage
+          ? bubbles
+          : null,
     );
     return DemoMapPageScaffold(
       id: id,
@@ -471,42 +455,6 @@ class DemoState extends State<Demo> {
                 fit: StackFit.expand,
                 children: [
                   if (sync) syncPage(primary) else primary,
-                  if (geometry.anchor != null && id != 'polyline-click')
-                    CustomSingleChildLayout(
-                      delegate: _BubbleLayout(geometry.anchor!),
-                      child: InfoBubble(child: Text(status)),
-                    ),
-                  if (bubble) ...pinOverlays(),
-                  if (infoPosition != null && details.isNotEmpty)
-                    CustomSingleChildLayout(
-                      delegate: _BubbleLayout(
-                        infoPosition!,
-                        height: id == 'marker-streettree' ? 5 : 24,
-                      ),
-                      child: InfoBubble(
-                        child: InkWell(
-                          onTap: () {
-                            if (id.startsWith('marker-postoffice') &&
-                                inspected != null)
-                              state.moveCameraTo(
-                                MapCameraPosition(
-                                  position: inspected!,
-                                  zoom: 18,
-                                  tilt: 30,
-                                ),
-                                durationMillis: 2000,
-                              );
-                          },
-                          child: Text(
-                            [
-                              details['name'],
-                              details['address'],
-                            ].whereType<String>().join('\n'),
-                          ),
-                        ),
-                      ),
-                    ),
-
                   if (!widget.local)
                     Positioned(
                       bottom: 4,

@@ -29,7 +29,6 @@ class GeometryModel {
   final List<RectangleState> rectangles = [];
   final List<PolylineState> lines = [];
   CircleState? circle;
-  Offset? anchor;
   GeoPointInterface? click;
   List<GeoPoint> points(List values) => [
     for (final pair in values) GeoPoint.fromLatLong(pair[0], pair[1]),
@@ -40,16 +39,6 @@ class GeometryModel {
 }
 
 extension GeometryPages on DemoState {
-  Future<void> projectClick() async {
-    final point = geometry.click;
-    if (point == null) return;
-    final position = await c.screenOffset(point);
-    if (mounted && point == geometry.click) {
-      geometry.anchor = position;
-      refresh();
-    }
-  }
-
   Future<void> dropAt(
     GeoPointInterface point,
     String text, {
@@ -69,7 +58,6 @@ extension GeometryPages on DemoState {
     );
     geometry.click = point;
     message(text);
-    await projectClick();
     await c.compositionMarkers(geometry.drops);
   }
 

@@ -135,7 +135,8 @@ void main() {
                             s.layerIds.every(ids.contains)),
               'empty data: ${s.status} $ids',
             );
-          if (s.bubble) check(s.anchors.isNotEmpty, 'no anchors');
+          if (id.contains('bubble'))
+            await until(() => find.byType(InfoBubble).evaluate().isNotEmpty);
           if (google) {
             // polygon:<id> etc. are native plugin objects, tile:<id> the tile
             // overlays (shapes drawn as tiles when there are many).
@@ -369,10 +370,8 @@ void main() {
               await s.c.tapPixel(pixel);
               await tester.pump();
               check(m.selected.contains(1), 'tap bitmap label');
-              check(
-                find.byType(InfoBubble).evaluate().isNotEmpty,
-                'label bubble',
-              );
+              // The bubble comes with the next run of the map's content.
+              await bubbleWithin(tester, shown: true, why: 'label bubble');
             } else if (id == 'marker-animation') {
               for (final marker in m.items) {
                 check(marker.getAnimation() == null, 'autoplay');
@@ -646,21 +645,23 @@ Future<void> testStores(WidgetTester tester, bool live) async {
     );
     await c.tapPixel(pixel);
   }
-  for (int i = 0; i < 20 && s.anchor == null; i++) {
+  for (int i = 0; i < 20 && find.byType(InfoBubble).evaluate().isEmpty; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
   expect(find.text('Get Directions'), findsOneWidget);
   final selected = s.model.selectedMarker.value!;
+  // The SDK places the bubble: its tail on the icon's infoAnchor, as drawn.
+  final anchor = await c.screenOffset(selected.position);
+  await tester.pump();
   final bubble = tester.getRect(find.byType(InfoBubble));
   final origin = tester.getTopLeft(find.byType(StoreMapComponent));
   final icon = selected.icon!;
   final bitmap = icon.toBitmapIcon();
-  expect(bubble.bottomCenter.dx - origin.dx, closeTo(s.anchor!.dx, .5));
+  expect(bubble.bottomCenter.dx - origin.dx, closeTo(anchor.dx, .5));
   expect(
     bubble.bottomCenter.dy - origin.dy,
     closeTo(
-      s.anchor!.dy +
-          (icon.infoAnchor.dy - bitmap.anchor.dy) * bitmap.size.height,
+      anchor.dy + (icon.infoAnchor.dy - bitmap.anchor.dy) * bitmap.size.height,
       .5,
     ),
   );
@@ -668,6 +669,7 @@ Future<void> testStores(WidgetTester tester, bool live) async {
   final ocean = const math.Point(55.0, 465.0);
   await c.tapPixel(ocean);
   await tester.pump();
+  await bubbleWithin(tester, shown: false, why: 'store bubble closes');
   expect(find.text('Get Directions'), findsNothing);
   await tester.tap(find.byTooltip('Open menu'));
   await tester.pump(const Duration(milliseconds: 500));
@@ -828,4 +830,20 @@ Future<String> testPostOfficeCluster(WidgetTester tester, bool live) async {
   await until(() => !hulls(), 'debug hulls off');
   return '${atTen.length} clusters at z10 ($drawnAtTen markers drawn), '
       '$singles singles at z16';
+}
+
+/// Waits for a bubble of the map's content to show or go (it follows the
+/// next run of `content`), and prints how long that took.
+Future<void> bubbleWithin(
+  WidgetTester tester, {
+  required bool shown,
+  required String why,
+}) async {
+  final watch = Stopwatch()..start();
+  bool done() => find.byType(InfoBubble).evaluate().isNotEmpty == shown;
+  while (!done() && watch.elapsedMilliseconds < 2000) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  if (!done()) throw StateError(why);
+  debugPrint('BUBBLE $why ${watch.elapsedMilliseconds} ms');
 }

@@ -12,6 +12,8 @@ dependencies:
     path: ../flatter-icons
   flatter_sdk_core:
     path: ../flatter-sdk-core
+  flatter_sdk_widgets:
+    path: ../flatter-sdk-widgets
   flutter_web_plugins:
     sdk: flutter
   maplibre_gl: ^0.28.1

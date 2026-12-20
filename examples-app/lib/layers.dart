@@ -283,7 +283,6 @@ extension Layers on DemoState {
       details = props;
       if (id.startsWith('marker-')) {
         inspected = location;
-        infoPosition = await c.screenOffset(inspected!);
       }
       refresh();
       return;

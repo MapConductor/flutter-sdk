@@ -193,6 +193,7 @@ export 'src/utils_domain.dart';
 export 'src/utils.dart';
 export 'src/map/map_view_style_effect.dart';
 export 'src/marker/marker_animation_overlay.dart';
+export 'src/marker/marker_animation_store.dart';
 export 'src/groundimage/ground_image_tile_provider.dart';
 export 'src/polygon/polygon_tile_renderer.dart';
 export 'src/polygon/hole_bridge.dart';
