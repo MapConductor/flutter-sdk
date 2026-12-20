@@ -73,6 +73,9 @@ class MapViewBinder {
   final _polygons = OwnedOverlays<PolygonState>(syncPolygonState);
   final _handed = <Object, List<ComponentState>>{};
 
+  /// What each [OwnedOverlays] last gave for the map.
+  final _ownedOut = <Object, List<ComponentState>>{};
+
   BaseMapViewController? _bound;
 
   /// What shows the bubbles, while bound.
@@ -164,7 +167,15 @@ class MapViewBinder {
   /// already there (their ids are added to [copied]).
   (List<S>, bool) _owned<S extends ComponentState>(
       OwnedOverlays<S> owned, List<S> declared, Set<String> copied) {
+    // The objects already on the map, in the same order: nothing to copy.
+    // A rebuild declares them again; going through a list of hundreds of
+    // thousands on every rebuild held the frame.
+    final last = _ownedOut[owned];
+    if (last != null && _sameObjects(last, declared)) {
+      return (last as List<S>, false);
+    }
     final change = owned.set(List.of(declared));
+    _ownedOut[owned] = change.states;
     for (final state in change.copied) {
       copied.add(state.id);
     }
@@ -186,6 +197,10 @@ class MapViewBinder {
           callbacks: request.callbacks,
           key: request.key,
           states: () {
+            final handed = handing[request.kind];
+            if (handed != null && _sameObjects(handed, request.states)) {
+              return handed;
+            }
             final owned = byKind[request.kind] ??= {
               for (final state in handing[request.kind] ?? const [])
                 state.id: state,

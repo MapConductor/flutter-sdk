@@ -117,14 +117,25 @@ void main() {
           }
           if (id == 'antenna-horizons') {
             check(s.count == 723800, 'antenna count');
-            await until(() => s.antennas!.drawn > 0);
+            // The SDK's circles report onAddEnd once all are on the map.
+            final start = DateTime.now();
+            await until(() => s.antennaAddEnds > 0, 1200);
+            check(s.antennaAddEnds > 0, 'antenna circles not added');
+            debugPrint(
+              'ANTENNA added in '
+              '${DateTime.now().difference(start).inMilliseconds} ms',
+            );
+            final ends = s.antennaAddEnds;
             await tester.tap(find.byIcon(Icons.filter_list));
             await tester.pump(const Duration(milliseconds: 400));
             await tester.pump(const Duration(milliseconds: 400));
             await tester.tap(find.byKey(const ValueKey('carrier-0')));
             await tester.pump(const Duration(milliseconds: 500));
-            await until(() => !s.busy && s.count == 524231);
-            await until(() => s.antennas!.drawn > 0);
+            await until(
+              () => s.count == 524231 && s.antennaAddEnds > ends,
+              1200,
+            );
+            check(s.antennaAddEnds > ends, 'antenna filter not drawn');
           }
           if (s.bulk && id != 'gbif-japan')
             check(

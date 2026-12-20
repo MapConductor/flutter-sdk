@@ -22,38 +22,6 @@ extension Layers on DemoState {
     return '© OpenStreetMap contributors · $extra';
   }
 
-  Future<void> antennaLayer(AntennaIndex index) async {
-    final server = localServer ??= await LocalTileServer.startServer();
-    if (!mounted) {
-      await server.stop();
-      return;
-    }
-    if (antennas != null) {
-      await c.unmountRasterLayer('antenna');
-      server.unregister('antenna');
-    }
-    final provider = antennas = AntennaTiles(index, carrierMask);
-    server.register('antenna', provider);
-    await c.mountRasterLayer(
-      RasterLayerState(
-        id: 'antenna',
-        source: RasterLayerSource.UrlTemplate(
-          template: server.urlTemplate(
-            'antenna',
-            256,
-            cacheKey: 'c$carrierMask',
-          ),
-          tileSize: 256,
-        ),
-      ),
-    );
-    count = 0;
-    for (int i = 0; i < 4; i++) {
-      if (carrierMask & (1 << i) != 0) count += index.counts[i];
-    }
-    message('$count · 500 m');
-  }
-
   Future<void> drawData({bool reload = false}) async {
     final bounds = (await c.visibleRegionAsync()).bounds;
     final sw = bounds.southWest!, ne = bounds.northEast!;
