@@ -2,49 +2,40 @@ import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
 import 'package:flatter_sdk_core/flatter_sdk_core.dart';
 
-class MarkerAnimationLayer extends fw.ChangeNotifier
-    implements MarkerAnimationOverlayHost {
-  final _entries = <String, MarkerAnimationOverlayEntry>{};
-  @override
-  void start(MarkerAnimationOverlayEntry entry) {
-    _entries[entry.id] = entry;
-    notifyListeners();
-  }
+/// Draws the running marker animations of [store] in screen space, so that a
+/// Drop falls from the top of the view also when the map is tilted or
+/// rotated (android-sdk-compose's `MarkerAnimationLayer`). Lay it over the
+/// native map; it takes no taps.
+class MarkerAnimationLayer extends fw.StatelessWidget {
+  const MarkerAnimationLayer({
+    super.key,
+    required this.store,
+    required this.project,
+  });
+
+  final MarkerAnimationStore store;
+  final Future<Offset> Function(GeoPointInterface) project;
 
   @override
-  void cancel(String id) {
-    if (_entries.remove(id) != null) notifyListeners();
-  }
-
-  void _finish(MarkerAnimationOverlayEntry entry) {
-    if (!identical(_entries[entry.id], entry)) return;
-    cancel(entry.id);
-    entry.onFinished();
-  }
-
-  fw.Widget overlay(Future<Offset> Function(GeoPointInterface) project) =>
-      fw.IgnorePointer(
-        child: fw.ListenableBuilder(
-          listenable: this,
-          builder: (context, _) => fw.Stack(
-            fit: fw.StackFit.expand,
-            children: [
-              for (final entry in _entries.values)
-                _AnimatedMarkerImage(
-                  key: fw.ObjectKey(entry),
-                  entry: entry,
-                  project: project,
-                  onFinished: () => _finish(entry),
-                ),
-            ],
+  fw.Widget build(fw.BuildContext context) => fw.IgnorePointer(
+        child: fw.ClipRect(
+          child: fw.ListenableBuilder(
+            listenable: store,
+            builder: (context, _) => fw.Stack(
+              fit: fw.StackFit.expand,
+              children: [
+                for (final entry in store.entries)
+                  _AnimatedMarkerImage(
+                    key: fw.ObjectKey(entry),
+                    entry: entry,
+                    project: project,
+                    onFinished: entry.onFinished,
+                  ),
+              ],
+            ),
           ),
         ),
       );
-  @override
-  void dispose() {
-    _entries.clear();
-    super.dispose();
-  }
 }
 
 class _AnimatedMarkerImage extends fw.StatefulWidget {

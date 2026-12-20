@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flatter_sdk_core/flatter_sdk_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,6 +64,39 @@ class _Animations implements MarkerAnimationOverlayHost {
   void cancel(String id) {}
 }
 
+class _Bubbles implements InfoBubbleHost {
+  final shown = <List<String>>[];
+  final moved = <String>[];
+  var layouts = 0;
+  var unbound = 0;
+  @override
+  void syncInfoBubbles(List<InfoBubbleEntry> entries) =>
+      shown.add([for (final e in entries) e.id]);
+  @override
+  void updateInfoBubblePosition(String id) => moved.add(id);
+  @override
+  void updateAllLayouts() => layouts++;
+  @override
+  void unbind() => unbound++;
+}
+
+InfoBubbleEntry _bubble(String id, [Object content = '']) =>
+    InfoBubbleEntry(id: id, positionProvider: () => _point, content: content);
+
+MarkerAnimationOverlayEntry _animation(String id, void Function() onFinished) =>
+    MarkerAnimationOverlayEntry(
+      id: id,
+      state: MarkerState(id: id, position: _point),
+      icon: BitmapIcon(
+        bitmap: Uint8List(0),
+        anchor: Offset.zero,
+        size: Size.zero,
+      ),
+      animation: MarkerAnimation.Drop,
+      durationMillis: 300,
+      onFinished: onFinished,
+    );
+
 class _Line extends MapContentContribution {
   const _Line(this.line);
   final PolylineState line;
@@ -79,9 +114,9 @@ class _LineEffect extends MapContentEffect {
   void dispose() {}
 }
 
-// Binding renders what the collectors hold at once (an empty list first,
-// once content has been applied), as android's StateFlow hands its current
-// value: the hand-over counts below include it.
+// Binding renders what the collectors hold at once, as android's StateFlow
+// hands its current value, except for a kind no content has declared yet
+// (left to the app): the hand-over counts below start at the first content.
 
 /// Lets the collectors' debounce (5 ms) and the renders run.
 Future<void> _settle() => Future<void>.delayed(const Duration(milliseconds: 30));
@@ -153,7 +188,7 @@ void main() {
     await _settle();
     expect(first.radiusMeters, 20);
     // Handed again (the copy is silent), with the first object.
-    expect(controller.handed['circles'], hasLength(3));
+    expect(controller.handed['circles'], hasLength(2));
     expect(controller.last('circles'), [same(first)]);
   });
 
@@ -164,7 +199,7 @@ void main() {
     await _settle();
     await binder.applyContent(() => scope.circles(list));
     await _settle();
-    expect(controller.handed['circles'], hasLength(2));
+    expect(controller.handed['circles'], hasLength(1));
   });
 
   test('new objects with the same values are not handed again', () async {
@@ -175,7 +210,7 @@ void main() {
     await binder.applyContent(() => scope
         .circles([CircleState(center: _point, radiusMeters: 10, id: 'c')]));
     await _settle();
-    expect(controller.handed['circles'], hasLength(2));
+    expect(controller.handed['circles'], hasLength(1));
   });
 
   test('a state written in place reaches the controller as an update',
@@ -188,7 +223,7 @@ void main() {
     marker.position = const GeoPoint.fromLatLong(36, 140);
     await _settle();
     expect(controller.updated['markers'], [same(marker)]);
-    expect(controller.handed['markers'], hasLength(2));
+    expect(controller.handed['markers'], hasLength(1));
   });
 
   test('content declared while unbound is rendered on bind', () async {
@@ -216,7 +251,7 @@ void main() {
     await binder.applyContent(() {});
     await _settle();
     expect(controller.updated['markers'], isNull);
-    expect(controller.handed['markers'], hasLength(2));
+    expect(controller.handed['markers'], hasLength(1));
   });
 
   test('without content nothing is rendered, so the app keeps the controller',
@@ -224,6 +259,20 @@ void main() {
     binder.bindOverlays(controller);
     await _settle();
     expect(controller.handed, isEmpty);
+  });
+
+  test('a kind the content never declared is left to the app', () async {
+    final marker = MarkerState(id: 'm', position: _point);
+    binder.bindOverlays(controller);
+    await binder.applyContent(() => scope.circles(const []));
+    await binder.applyContent(() => scope.marker(marker));
+    await _settle();
+    expect(controller.handed.keys, ['markers']);
+
+    // Declared once, the content owns it: none of it takes it off.
+    await binder.applyContent(() {});
+    await _settle();
+    expect(controller.last('markers'), isEmpty);
   });
 
   test('binding again does not render what was already rendered', () async {
@@ -248,6 +297,63 @@ void main() {
     expect(errors, isNotEmpty);
     reporting.unbindOverlays();
   });
+
+  test('the content\'s bubbles go to the host, kept across binds', () async {
+    final bubbles = _Bubbles();
+    await binder.applyContent(
+      () => scope
+        ..declareInfoBubble(_bubble('a', 1))
+        ..declareInfoBubble(_bubble('b'))
+        ..declareInfoBubble(_bubble('a', 2)),
+    );
+    // The later bubble with an id replaces the earlier one, in its place.
+    expect([for (final e in scope.infoBubbles) e.id], ['b', 'a']);
+    expect(scope.infoBubbles.last.content, 2);
+
+    binder.bindOverlays(controller, infoBubbles: bubbles);
+    expect(bubbles.shown, [
+      ['b', 'a'],
+    ]);
+    await binder.applyContent(() => scope.declareInfoBubble(_bubble('b')));
+    expect(bubbles.shown.last, ['b']);
+
+    binder.unbindOverlays();
+    expect(bubbles.unbound, 1);
+    binder.bindOverlays(controller, infoBubbles: bubbles);
+    expect(bubbles.shown.last, ['b']);
+  });
+
+  test('a marker moved in place moves its bubble', () async {
+    final bubbles = _Bubbles();
+    final marker = MarkerState(id: 'm', position: _point);
+    binder.bindOverlays(controller, infoBubbles: bubbles);
+    await binder.applyContent(
+      () => scope
+        ..marker(marker)
+        ..declareInfoBubble(_bubble('m')),
+    );
+    await _settle();
+    expect(bubbles.layouts, greaterThan(0));
+
+    marker.position = const GeoPoint.fromLatLong(36, 140);
+    await _settle();
+    expect(bubbles.moved, ['m']);
+  });
+
+  test(
+    'the scope\'s animations are the default host and finish on unbind',
+    () async {
+      binder.bindOverlays(controller);
+      expect(controller.animations, same(scope.markerAnimations));
+      var finished = 0;
+      scope.markerAnimations.start(_animation('m', () => finished++));
+      expect(scope.markerAnimations.entries, hasLength(1));
+
+      binder.unbindOverlays();
+      expect(finished, 1);
+      expect(scope.markerAnimations.entries, isEmpty);
+    },
+  );
 }
 
 class _Failing extends _Recorder {

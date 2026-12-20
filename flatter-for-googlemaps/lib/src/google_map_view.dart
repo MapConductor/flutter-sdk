@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flatter_sdk_core/flatter_sdk_core.dart';
+import 'package:flatter_sdk_widgets/flatter_sdk_widgets.dart';
 import 'package:flutter/widgets.dart' as fw;
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart'
     as gm;
@@ -16,7 +16,6 @@ import 'google_map_view_state_impl.dart';
 import 'groundimage/google_map_ground_image_controller.dart';
 import 'groundimage/google_map_ground_image_overlay_renderer.dart';
 import 'marker/google_map_marker_renderer.dart';
-import 'marker/marker_animation_layer.dart';
 import 'polygon/google_map_polygon_controller.dart';
 import 'polygon/google_map_polygon_overlay_renderer.dart';
 import 'polyline/google_map_polyline_controller.dart';
@@ -121,7 +120,15 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
   final _scope = GoogleMapViewScope();
   late final _binder = MapViewBinder(_scope, onError: _report);
 
-  final _animationLayer = MarkerAnimationLayer();
+  /// The content's bubbles on screen, and the attributions to show (Google
+  /// draws its own; these are the design's rules and the raster layers').
+  final _bubbles = InfoBubbleLayerHost();
+  final _attributions = MapAttributions();
+  void _updateAttributions() => _attributions.update(
+        design: widget.state.mapDesignType,
+        rasterLayers: _scope.rasterLayerCollector.flow.value.values,
+        camera: widget.state.cameraPosition,
+      );
   final _styleEffect = MapViewStyleEffect();
   void _applyStyle() {
     if (mounted && _announced) {
@@ -162,6 +169,7 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
 
   void _designChanged() {
     _saveState();
+    _updateAttributions();
   }
 
   void _report(Object error, StackTrace stack) {
@@ -289,11 +297,17 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
       await controller.syncCamera(idle: true);
       if (!mounted) return;
       controller.onMapLoaded();
-      _binder.bindOverlays(controller, markerAnimations: _animationLayer);
+      _binder.bindOverlays(controller, infoBubbles: _bubbles);
       if (widget.content != null) await _compose(controller);
       if (!mounted) return;
       await widget.onMapReady?.call(controller);
     });
+  }
+
+  Future<Offset?> _project(GeoPointInterface point) async {
+    final controller = _controller;
+    if (controller == null) return null;
+    return controller.holder.toScreenOffsetAsync(point);
   }
 
   /// android-sdk posts the first camera update until the view is laid out.
@@ -309,6 +323,8 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
   void _cameraChanged(MapCameraPosition camera) {
     if (!mounted) return;
     widget.state.updateCameraPosition(camera);
+    _bubbles.updateAllLayouts();
+    _updateAttributions();
     _saveState();
     widget.onCameraChanged?.call(camera);
   }
@@ -337,6 +353,7 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
           () => widget.content?.call(_scope),
           host: host,
         );
+        if (mounted) _updateAttributions();
       }),
     );
   }
@@ -389,7 +406,8 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
     }
     unawaited(_scope.dispose());
     _map?.dispose();
-    _animationLayer.dispose();
+    _bubbles.dispose();
+    _attributions.dispose();
     final server = _server;
     if (server != null) unawaited(server.stop());
     super.dispose();
@@ -422,9 +440,17 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
         fit: fw.StackFit.expand,
         children: [
           nativeMap,
-          _animationLayer.overlay(
-            (point) => _controller!.holder.toScreenOffsetAsync(point),
+          // Animations under the bubbles, as on android.
+          MarkerAnimationLayer(
+            store: _scope.markerAnimations,
+            project: (point) => _controller!.holder.toScreenOffsetAsync(point),
           ),
+          fw.ValueListenableBuilder(
+            valueListenable: _attributions,
+            builder: (context, attributions, _) =>
+                MapAttributionOverlay(attributions: attributions),
+          ),
+          InfoBubbleLayer(host: _bubbles, project: _project),
         ],
       );
     },

@@ -4,7 +4,9 @@ import '../circle/circle.dart';
 import '../circle/circle_overlay.dart';
 import '../circle/circle_tiling_options.dart';
 import '../groundimage/ground_image_overlay.dart';
+import '../info/info_bubble_entry.dart';
 import '../internal_map_conductor_api.dart';
+import '../marker/marker_animation_store.dart';
 import '../marker/marker_collector.dart';
 import '../marker/marker_overlay.dart';
 import '../overlay_collector.dart';
@@ -52,6 +54,16 @@ class MapViewScope {
   final OverlayCollector<RasterLayerState> rasterLayerCollector =
       OverlayCollector<RasterLayerState>(updateDebounce: _updateDebounce);
 
+  /// The marker animations running on this map (android's
+  /// `markerAnimationFlow`). The widget layer's `MarkerAnimationLayer` shows
+  /// them.
+  final MarkerAnimationStore markerAnimations = MarkerAnimationStore();
+
+  /// The content's bubbles, as [MapViewBinder.applyContent] last handed them
+  /// (android's `bubbleFlow`). The widget layer's `InfoBubbleLayer` shows
+  /// them.
+  List<InfoBubbleEntry> infoBubbles = const [];
+
   /// This map's polyline tiling; null keeps the provider's default.
   PolylineTilingOptions? polylineTilingOptions;
 
@@ -82,6 +94,12 @@ class MapViewScope {
   void rectangle(RectangleState state) => polygon(state.polygon);
   void rectangles(Iterable<RectangleState> states) =>
       polygons(states.map((state) => state.polygon));
+
+  /// Declares a bubble for this run of `content`. The widget layer's
+  /// `scope.infoBubble(...)` builds the entry; a bubble with the id of one
+  /// declared before in the same run replaces it.
+  void declareInfoBubble(InfoBubbleEntry entry) =>
+      declared.infoBubbles.add(entry);
 
   /// Declares a [MapContentContribution] for this run of `content`.
   ///
@@ -115,6 +133,7 @@ class MapViewScope {
       groundImageCollector.dispose(),
       rasterLayerCollector.dispose(),
     ]);
+    markerAnimations.dispose();
   }
 }
 
@@ -127,6 +146,7 @@ class MapContentDeclarations {
   final circles = <CircleState>[];
   final groundImages = <GroundImageState>[];
   final rasterLayers = <RasterLayerState>[];
+  final infoBubbles = <InfoBubbleEntry>[];
   final contributions = <MapContentContribution>[];
 
   void clear() {
@@ -136,6 +156,7 @@ class MapContentDeclarations {
     circles.clear();
     groundImages.clear();
     rasterLayers.clear();
+    infoBubbles.clear();
     contributions.clear();
   }
 }
@@ -165,6 +186,12 @@ class ForwardingMapViewScope implements MapViewScope {
   @override
   OverlayCollector<RasterLayerState> get rasterLayerCollector =>
       parent.rasterLayerCollector;
+  @override
+  MarkerAnimationStore get markerAnimations => parent.markerAnimations;
+  @override
+  List<InfoBubbleEntry> get infoBubbles => parent.infoBubbles;
+  @override
+  set infoBubbles(List<InfoBubbleEntry> value) => parent.infoBubbles = value;
   @override
   PolylineTilingOptions? get polylineTilingOptions =>
       parent.polylineTilingOptions;
@@ -213,6 +240,9 @@ class ForwardingMapViewScope implements MapViewScope {
   void rectangle(RectangleState state) => parent.rectangle(state);
   @override
   void rectangles(Iterable<RectangleState> states) => parent.rectangles(states);
+  @override
+  void declareInfoBubble(InfoBubbleEntry entry) =>
+      parent.declareInfoBubble(entry);
   @override
   void contribute(MapContentContribution contribution) =>
       parent.contribute(contribution);

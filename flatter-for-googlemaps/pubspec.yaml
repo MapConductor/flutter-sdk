@@ -12,6 +12,8 @@ dependencies:
     path: ../flatter-icons
   flatter_sdk_core:
     path: ../flatter-sdk-core
+  flatter_sdk_widgets:
+    path: ../flatter-sdk-widgets
   google_maps_flutter: ^2.20.1
   google_maps_flutter_platform_interface: ^2.18.0
   web: ^1.1.1

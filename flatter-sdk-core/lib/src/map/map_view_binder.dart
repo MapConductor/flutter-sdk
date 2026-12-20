@@ -3,6 +3,7 @@ import 'dart:async';
 import '../circle/circle.dart';
 import '../circle/sync_circle_state.dart';
 import '../controller/base_map_view_controller.dart';
+import '../info/info_bubble_entry.dart';
 import '../internal_map_conductor_api.dart';
 import '../marker/marker.dart';
 import '../marker/marker_animation_overlay.dart';
@@ -45,7 +46,11 @@ class MapViewBinder {
     MapOverlayRegistry? registry,
     this.markers = true,
     this.onError,
-  }) : registry = registry ?? scope.buildRegistry();
+  }) : registry = registry ?? scope.buildRegistry() {
+    for (final overlay in this.registry.getAll()) {
+      _untouched[overlay] = overlay.flow.value;
+    }
+  }
 
   /// Where a render that throws is reported (the view's `onError`). Without
   /// it the error goes to the zone, as an uncaught async error.
@@ -68,11 +73,16 @@ class MapViewBinder {
 
   BaseMapViewController? _bound;
 
-  /// [applyContent] has run. Until then nothing is rendered: a view without
-  /// `content` leaves the controller to the app (pages that call
-  /// `compositionMarkers` themselves), and an empty render on bind would
-  /// take their overlays off.
-  bool _applied = false;
+  /// What shows the bubbles, while bound.
+  InfoBubbleHost? _infoBubbleHost;
+
+  /// Each overlay's value before any content declared its kind. That value
+  /// is not rendered: a kind the content has never declared is left to the
+  /// app (a page that calls `compositionMarkers` itself and declares only
+  /// its bubbles in `content`), and an empty render would take the app's
+  /// overlays off. Once declared, the content owns the kind: declaring none
+  /// of it again takes it off.
+  final _untouched = <MapOverlayInterface<ComponentState>, Object>{};
 
   /// The value each overlay last rendered, across binds. Binding again
   /// after a style reload does not render it again: the controller restores
@@ -93,7 +103,6 @@ class MapViewBinder {
   /// the one on the map, as on android.
   Future<void> applyContent(void Function() declare,
       {MapContentHost? host}) async {
-    _applied = true;
     final declared = scope.declared..clear();
     declare();
     if (host != null) {
@@ -107,8 +116,25 @@ class MapViewBinder {
     _hand(scope.polygonCollector, _owned(_polygons, declared.polygons));
     _hand(scope.groundImageCollector, (List.of(declared.groundImages), false));
     _hand(scope.rasterLayerCollector, (List.of(declared.rasterLayers), false));
+    _showInfoBubbles(declared.infoBubbles);
     declared.clear();
     await _rendered();
+    // Markers this run added or moved: their bubbles are placed from them.
+    _infoBubbleHost?.updateAllLayouts();
+  }
+
+  /// The content's bubbles: kept on the scope, shown by the bound host. A
+  /// later bubble with the same id replaces an earlier one.
+  void _showInfoBubbles(List<InfoBubbleEntry> declared) {
+    final byId = <String, InfoBubbleEntry>{};
+    for (final entry in declared) {
+      byId.remove(entry.id);
+      byId[entry.id] = entry;
+    }
+    final entries = List<InfoBubbleEntry>.unmodifiable(byId.values);
+    if (entries.isEmpty && scope.infoBubbles.isEmpty) return;
+    scope.infoBubbles = entries;
+    _infoBubbleHost?.syncInfoBubbles(entries);
   }
 
   /// Completes when every renderer has rendered what it was offered so far.
@@ -130,11 +156,14 @@ class MapViewBinder {
 
   /// Hands [list] to [collector] unless it is the list handed last time,
   /// object for object, and no value was copied into those objects (the
-  /// copies are silent: only a new hand-over makes the renderer look).
+  /// copies are silent: only a new hand-over makes the renderer look). An
+  /// empty list for a kind the content has never declared is not handed
+  /// ([_untouched]).
   void _hand<S extends ComponentState>(
       OverlayCollector<S> collector, (List<S>, bool) handing) {
     final (list, copied) = handing;
     final last = _handed[collector];
+    if (last == null && list.isEmpty) return;
     if (!copied && last != null && _sameObjects(last, list)) return;
     _handed[collector] = list;
     collector.replaceAll(list);
@@ -149,18 +178,27 @@ class MapViewBinder {
   }
 
   /// The map's style is loaded and [controller] draws on it: render what the
-  /// collectors hold now (once [applyContent] has run) and whenever it changes, send in-place state
-  /// changes to the controller, and show marker animations through
-  /// [markerAnimations]. Until [unbindOverlays].
+  /// collectors hold now (the kinds a content has declared) and whenever it
+  /// changes, send in-place state changes to the controller, show marker
+  /// animations through [markerAnimations] (the scope's store unless given)
+  /// and the content's bubbles through [infoBubbles], which also hears when
+  /// a marker moves so that its bubble follows. Until [unbindOverlays].
   void bindOverlays(
     BaseMapViewController controller, {
+    InfoBubbleHost? infoBubbles,
     MarkerAnimationOverlayHost? markerAnimations,
   }) {
     unbindOverlays();
     _bound = controller;
+    _infoBubbleHost = infoBubbles;
     if (markers) {
       scope.markerCollector.setUpdateHandler((state) async {
-        if (controller.hasMarker(state)) await controller.updateMarker(state);
+        if (!controller.hasMarker(state)) return;
+        await controller.updateMarker(state);
+        // The bubble is placed from the marker's position, which this just
+        // moved (android's Compose layer re-reads it when it recomposes;
+        // js-sdk-core's `onMarkerUpdated`).
+        _infoBubbleHost?.updateInfoBubblePosition(state.id);
       });
     }
     scope.circleCollector.setUpdateHandler((state) async {
@@ -182,15 +220,21 @@ class MapViewBinder {
         await controller.updateRasterLayer(state);
       }
     });
-    if (markers) controller.setMarkerAnimationOverlayHost(markerAnimations);
+    if (markers) {
+      controller.setMarkerAnimationOverlayHost(
+          markerAnimations ?? scope.markerAnimations);
+    }
+    infoBubbles?.syncInfoBubbles(scope.infoBubbles);
     for (final overlay in registry.getAll()) {
       _renderers.add(
-          _OverlayRenderer(overlay, controller, onError, () => _applied,
+          _OverlayRenderer(overlay, controller, onError, _untouched[overlay],
               _lastRendered));
     }
   }
 
-  /// Stops what [bindOverlays] started. The overlays stay on the map.
+  /// Stops what [bindOverlays] started, finishes the running marker
+  /// animations and takes the bubbles off the screen. The overlays stay on
+  /// the map, and the scope keeps the content's bubbles for the next bind.
   void unbindOverlays() {
     for (final renderer in _renderers) {
       renderer.cancel();
@@ -203,6 +247,10 @@ class MapViewBinder {
       controller.setMarkerAnimationOverlayHost(null);
       scope.markerCollector.setUpdateHandler(null);
     }
+    // Each one's onFinished shows its native marker again.
+    scope.markerAnimations.finishAll();
+    _infoBubbleHost?.unbind();
+    _infoBubbleHost = null;
     scope.circleCollector.setUpdateHandler(null);
     scope.polylineCollector.setUpdateHandler(null);
     scope.polygonCollector.setUpdateHandler(null);
@@ -244,7 +292,7 @@ class MapViewBinder {
 /// waiting to be rendered (Kotlin's `collectLatest`); one already rendering
 /// finishes first, since a Dart future cannot be cancelled.
 class _OverlayRenderer {
-  _OverlayRenderer(this.overlay, this.controller, this.onError, this.active,
+  _OverlayRenderer(this.overlay, this.controller, this.onError, this.untouched,
       this.lastRendered) {
     _subscription = overlay.flow.stream.listen(_offer);
   }
@@ -253,8 +301,8 @@ class _OverlayRenderer {
   final BaseMapViewController controller;
   final void Function(Object, StackTrace)? onError;
 
-  /// false: values are not rendered (no content has been applied yet).
-  final bool Function() active;
+  /// The value before any content declared this kind: not rendered.
+  final Object? untouched;
   final Map<MapOverlayInterface<ComponentState>, Object> lastRendered;
   late final StreamSubscription<Map<String, ComponentState>> _subscription;
   Map<String, ComponentState>? _next;
@@ -266,7 +314,9 @@ class _OverlayRenderer {
   bool _cancelled = false;
 
   void _offer(Map<String, ComponentState> value) {
-    if (!active() || identical(lastRendered[overlay], value)) return;
+    if (identical(value, untouched) || identical(lastRendered[overlay], value)) {
+      return;
+    }
     _next = value;
     if (!_rendering) _draining = _drain();
   }

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show PlatformException;
 
-import 'package:flatter_sdk_core/flatter_sdk_core.dart';
+import 'package:flatter_sdk_widgets/flatter_sdk_widgets.dart';
 import 'package:flutter/widgets.dart' as fw;
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
@@ -22,7 +22,6 @@ import 'maplibre_view_state.dart';
 import 'geo_rect_bounds.dart';
 import 'zoom/zoom_altitude_converter.dart';
 import 'maplibre_map_view_scope.dart';
-import 'marker/marker_animation_layer.dart';
 
 class MapLibreMapView extends fw.StatefulWidget {
   const MapLibreMapView({
@@ -109,7 +108,14 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
   final _scope = MapLibreMapViewScope();
   late final _binder = MapViewBinder(_scope, onError: _report);
 
-  final _animationLayer = MarkerAnimationLayer();
+  /// The content's bubbles on screen, and the attributions to show.
+  final _bubbles = InfoBubbleLayerHost();
+  final _attributions = MapAttributions();
+  void _updateAttributions() => _attributions.update(
+        design: widget.state.mapDesignType,
+        rasterLayers: _scope.rasterLayerCollector.flow.value.values,
+        camera: widget.state.cameraPosition,
+      );
   final _styleEffect = MapViewStyleEffect();
   void _applyStyle() {
     if (mounted && _announced)
@@ -162,6 +168,7 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
       _controller?.holder.styleLoaded = false;
     }
     _saveState();
+    _updateAttributions();
     if (mounted) setState(() {});
   }
 
@@ -275,7 +282,7 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         _loadedStyle = style;
         // Renders what the collectors hold, content declared while the style
         // was loading included.
-        _binder.bindOverlays(controller, markerAnimations: _animationLayer);
+        _binder.bindOverlays(controller, infoBubbles: _bubbles);
         if (!mounted || epoch != _styleEpoch) return;
         controller.notifyStyleLoaded();
         if (!mounted || epoch != _styleEpoch) return;
@@ -326,12 +333,15 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
           () => widget.content?.call(_scope),
           host: host,
         );
+        if (mounted) _updateAttributions();
       }),
     );
   }
 
   void _cameraMoved() {
-    if (!_announced || _cameraTick != null) return;
+    if (!_announced) return;
+    _bubbles.updateAllLayouts();
+    if (_cameraTick != null) return;
     _cameraTick = Timer(const Duration(milliseconds: 80), () {
       _cameraTick = null;
       unawaited(_run(() => _readCamera()));
@@ -350,6 +360,7 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         : await _controller?.syncCamera(idle: idle);
     if (camera != null && mounted) {
       widget.state.updateCameraPosition(camera);
+      _updateAttributions();
       _saveState();
       widget.onCameraChanged?.call(camera);
     }
@@ -399,10 +410,17 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
       _binder.unbindOverlays();
     }
     unawaited(_scope.dispose());
-    _animationLayer.dispose();
+    _bubbles.dispose();
+    _attributions.dispose();
     final server = _server;
     if (server != null) unawaited(server.stop());
     super.dispose();
+  }
+
+  Future<Offset?> _project(GeoPointInterface point) async {
+    final controller = _controller;
+    if (controller == null) return null;
+    return controller.holder.toScreenOffsetAsync(point);
   }
 
   double _nativeZoom(double zoom) =>
@@ -462,9 +480,17 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         fit: fw.StackFit.expand,
         children: [
           nativeMap,
-          _animationLayer.overlay(
-            (point) => _controller!.holder.toScreenOffsetAsync(point),
+          // Animations under the bubbles, as on android.
+          MarkerAnimationLayer(
+            store: _scope.markerAnimations,
+            project: (point) => _controller!.holder.toScreenOffsetAsync(point),
           ),
+          fw.ValueListenableBuilder(
+            valueListenable: _attributions,
+            builder: (context, attributions, _) =>
+                MapAttributionOverlay(attributions: attributions),
+          ),
+          InfoBubbleLayer(host: _bubbles, project: _project),
         ],
       );
     },
