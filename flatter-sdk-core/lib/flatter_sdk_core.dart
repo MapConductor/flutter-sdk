@@ -44,6 +44,7 @@ export 'src/map/map_paddings_impl.dart';
 export 'src/map/map_service_registry.dart';
 export 'src/map/map_ui_settings.dart';
 export 'src/map/map_view_holder_interface.dart';
+export 'src/map/add_progress_host.dart';
 export 'src/map/map_view_binder.dart';
 export 'src/map/map_view_scope.dart';
 export 'src/map/map_view_state.dart';

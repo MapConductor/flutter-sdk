@@ -3,6 +3,7 @@ import 'dart:async';
 import '../circle/circle.dart';
 import '../circle/circle_overlay.dart';
 import '../circle/circle_tiling_options.dart';
+import '../controller/overlay_kind.dart';
 import '../groundimage/ground_image_overlay.dart';
 import '../info/info_bubble_entry.dart';
 import '../internal_map_conductor_api.dart';
@@ -14,6 +15,7 @@ import '../polygon/polygon_overlay.dart';
 import '../polyline/polyline_overlay.dart';
 import '../polyline/polyline_tiling_options.dart';
 import '../raster/raster_layer_overlay.dart';
+import 'add_progress_host.dart';
 import 'map_view_binder.dart' show MapViewBinder;
 import 'map_view_state.dart';
 import '../controller/base_map_view_controller.dart';
@@ -64,6 +66,11 @@ class MapViewScope {
   /// them.
   List<InfoBubbleEntry> infoBubbles = const [];
 
+  /// The trackers of the bulk declarations given onAddStart / onAddProgress /
+  /// onAddEnd. [MapViewBinder.applyContent] hands it each run's.
+  @InternalMapConductorApi()
+  final AddProgressHost addProgress = AddProgressHost();
+
   /// This map's polyline tiling; null keeps the provider's default.
   PolylineTilingOptions? polylineTilingOptions;
 
@@ -76,15 +83,73 @@ class MapViewScope {
   final MapContentDeclarations declared = MapContentDeclarations();
 
   void marker(MarkerState state) => declared.markers.add(state);
-  void markers(Iterable<MarkerState> states) => declared.markers.addAll(states);
+
+  /// Many markers in one declaration: android's `Markers(states, ...)`.
+  /// [onAddStart], [onAddProgress] and [onAddEnd] say how far the map is
+  /// with putting them on it ([AddProgressTracker]); [progressKey] tells this
+  /// declaration apart from the other `markers` of the same `content` when
+  /// they are not always declared in the same order.
+  void markers(
+    Iterable<MarkerState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      declared.markers.addAll(declared.progress(OverlayKind.Marker, states,
+          AddProgressCallbacks(
+              onAddStart: onAddStart,
+              onAddProgress: onAddProgress,
+              onAddEnd: onAddEnd),
+          progressKey));
   void polyline(PolylineState state) => declared.polylines.add(state);
-  void polylines(Iterable<PolylineState> states) =>
-      declared.polylines.addAll(states);
+
+  /// Many polylines in one declaration; the callbacks as for [markers].
+  void polylines(
+    Iterable<PolylineState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      declared.polylines.addAll(declared.progress(OverlayKind.Polyline, states,
+          AddProgressCallbacks(
+              onAddStart: onAddStart,
+              onAddProgress: onAddProgress,
+              onAddEnd: onAddEnd),
+          progressKey));
   void polygon(PolygonState state) => declared.polygons.add(state);
-  void polygons(Iterable<PolygonState> states) =>
-      declared.polygons.addAll(states);
+
+  /// Many polygons in one declaration; the callbacks as for [markers].
+  void polygons(
+    Iterable<PolygonState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      declared.polygons.addAll(declared.progress(OverlayKind.Polygon, states,
+          AddProgressCallbacks(
+              onAddStart: onAddStart,
+              onAddProgress: onAddProgress,
+              onAddEnd: onAddEnd),
+          progressKey));
   void circle(CircleState state) => declared.circles.add(state);
-  void circles(Iterable<CircleState> states) => declared.circles.addAll(states);
+
+  /// Many circles in one declaration; the callbacks as for [markers].
+  void circles(
+    Iterable<CircleState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      declared.circles.addAll(declared.progress(OverlayKind.Circle, states,
+          AddProgressCallbacks(
+              onAddStart: onAddStart,
+              onAddProgress: onAddProgress,
+              onAddEnd: onAddEnd),
+          progressKey));
   void groundImage(GroundImageState state) => declared.groundImages.add(state);
   void groundImages(Iterable<GroundImageState> states) =>
       declared.groundImages.addAll(states);
@@ -92,8 +157,21 @@ class MapViewScope {
   void rasterLayers(Iterable<RasterLayerState> states) =>
       declared.rasterLayers.addAll(states);
   void rectangle(RectangleState state) => polygon(state.polygon);
-  void rectangles(Iterable<RectangleState> states) =>
-      polygons(states.map((state) => state.polygon));
+
+  /// Many rectangles in one declaration; the callbacks as for [markers]
+  /// (counted as polygons).
+  void rectangles(
+    Iterable<RectangleState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      polygons(states.map((state) => state.polygon),
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
 
   /// Declares a bubble for this run of `content`. The widget layer's
   /// `scope.infoBubble(...)` builds the entry; a bubble with the id of one
@@ -134,6 +212,7 @@ class MapViewScope {
       rasterLayerCollector.dispose(),
     ]);
     markerAnimations.dispose();
+    addProgress.dispose();
   }
 }
 
@@ -149,6 +228,21 @@ class MapContentDeclarations {
   final infoBubbles = <InfoBubbleEntry>[];
   final contributions = <MapContentContribution>[];
 
+  /// The bulk declarations given add-progress callbacks, in order.
+  final addProgress = <AddProgressRequest>[];
+
+  /// [states] as a list, recorded in [addProgress] when [callbacks] are
+  /// wanted.
+  List<S> progress<S extends ComponentState>(OverlayKind kind,
+      Iterable<S> states, AddProgressCallbacks callbacks, Object? key) {
+    final list = List<S>.of(states);
+    if (callbacks.wanted) {
+      addProgress.add(AddProgressRequest(
+          kind: kind, states: list, callbacks: callbacks, key: key));
+    }
+    return list;
+  }
+
   void clear() {
     markers.clear();
     polylines.clear();
@@ -158,6 +252,7 @@ class MapContentDeclarations {
     rasterLayers.clear();
     infoBubbles.clear();
     contributions.clear();
+    addProgress.clear();
   }
 }
 
@@ -189,6 +284,8 @@ class ForwardingMapViewScope implements MapViewScope {
   @override
   MarkerAnimationStore get markerAnimations => parent.markerAnimations;
   @override
+  AddProgressHost get addProgress => parent.addProgress;
+  @override
   List<InfoBubbleEntry> get infoBubbles => parent.infoBubbles;
   @override
   set infoBubbles(List<InfoBubbleEntry> value) => parent.infoBubbles = value;
@@ -213,19 +310,63 @@ class ForwardingMapViewScope implements MapViewScope {
   @override
   void marker(MarkerState state) => parent.marker(state);
   @override
-  void markers(Iterable<MarkerState> states) => parent.markers(states);
+  void markers(
+    Iterable<MarkerState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      parent.markers(states,
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
   @override
   void polyline(PolylineState state) => parent.polyline(state);
   @override
-  void polylines(Iterable<PolylineState> states) => parent.polylines(states);
+  void polylines(
+    Iterable<PolylineState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      parent.polylines(states,
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
   @override
   void polygon(PolygonState state) => parent.polygon(state);
   @override
-  void polygons(Iterable<PolygonState> states) => parent.polygons(states);
+  void polygons(
+    Iterable<PolygonState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      parent.polygons(states,
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
   @override
   void circle(CircleState state) => parent.circle(state);
   @override
-  void circles(Iterable<CircleState> states) => parent.circles(states);
+  void circles(
+    Iterable<CircleState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      parent.circles(states,
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
   @override
   void groundImage(GroundImageState state) => parent.groundImage(state);
   @override
@@ -239,7 +380,18 @@ class ForwardingMapViewScope implements MapViewScope {
   @override
   void rectangle(RectangleState state) => parent.rectangle(state);
   @override
-  void rectangles(Iterable<RectangleState> states) => parent.rectangles(states);
+  void rectangles(
+    Iterable<RectangleState> states, {
+    void Function(int total)? onAddStart,
+    void Function(int added, int total)? onAddProgress,
+    void Function(int total)? onAddEnd,
+    Object? progressKey,
+  }) =>
+      parent.rectangles(states,
+          onAddStart: onAddStart,
+          onAddProgress: onAddProgress,
+          onAddEnd: onAddEnd,
+          progressKey: progressKey);
   @override
   void declareInfoBubble(InfoBubbleEntry entry) =>
       parent.declareInfoBubble(entry);
