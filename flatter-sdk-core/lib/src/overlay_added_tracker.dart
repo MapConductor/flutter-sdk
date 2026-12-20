@@ -61,20 +61,25 @@ class OverlayAddedTracker<T extends ComponentState> {
         (missingIds == null
             ? sourceIds!
             : sourceIds!.where((id) => !missingIds.contains(id)).toSet());
-    if (added != null) _notify(added);
+    if (added != null) notifyOverlaysAdded(added, onAddedOf);
   }
+}
 
-  void _notify(List<T> states) {
-    OverlayAddedListeners.notify(states);
-    for (final state in states) {
-      final callback = onAddedOf(state);
-      if (callback == null) continue;
-      try {
-        callback(state);
-      } catch (e, stack) {
-        // One app callback that throws must not keep the others from running.
-        _logError('onAdded of ${state.id} threw', e, stack);
-      }
+/// Tells [OverlayAddedListeners] that [states] are on the map, then calls
+/// each one's `onAdded` ([onAddedOf]). For controllers, not for apps.
+void notifyOverlaysAdded<T extends ComponentState>(
+  List<T> states,
+  OverlayAddedHandler<T>? Function(T) onAddedOf,
+) {
+  OverlayAddedListeners.notify(states);
+  for (final state in states) {
+    final callback = onAddedOf(state);
+    if (callback == null) continue;
+    try {
+      callback(state);
+    } catch (e, stack) {
+      // One app callback that throws must not keep the others from running.
+      _logError('onAdded of ${state.id} threw', e, stack);
     }
   }
 }
