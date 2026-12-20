@@ -41,6 +41,7 @@ part 'pages/marker/labelposition/marker_label_position_page.dart';
 part 'pages/marker/icons/marker_basic_map_component.dart';
 part 'pages/marker/animation/animation_map_component.dart';
 part 'pages/geometry_pages.dart';
+part 'pages/circle/antenna_horizons_page.dart';
 part 'pages/map/camera_pages.dart';
 part 'demo_map_page_scaffold.dart';
 part 'pages/map/basic/demo_data.dart';
@@ -220,7 +221,12 @@ class DemoState extends State<Demo> {
   final layerIds = <String>[];
   HeaderEcho? probe;
   ArchiveServer? archives;
-  AntennaTiles? antennas;
+  AntennaTable? antennaRows;
+  List<CircleState> antennaCircles = const [];
+  List<CircleState> antennaShown = const [];
+  Antenna? antennaTap;
+  (int, int)? antennaAdding;
+  int antennaAddEnds = 0;
   int carrierMask = 15;
   double rasterOpacity = .75;
   Timer? rasterTimer;
@@ -296,13 +302,9 @@ class DemoState extends State<Demo> {
         refresh();
         return;
       }
-      if (antennas != null) {
-        final index = antennas!.index;
-        final hit = index.pick(p, carrierMask);
-        if (hit != null) {
-          message('${carrierNames[index.carrier[hit]]} · #$hit · 500 m');
-          return;
-        }
+      if (antennaTap != null) {
+        antennaTap = null;
+        refresh();
       }
       if (id == 'map-projected') {
         unawaited(dropProjection(p).catchError(fail));
@@ -323,10 +325,7 @@ class DemoState extends State<Demo> {
       } else if (id == 'tilt-map') {
         await tiltPins();
       } else if (id == 'antenna-horizons') {
-        final data = await rootBundle.load('assets/antennas/us-antennas.bin');
-        final index = await compute(AntennaIndex.new, data);
-        if (!mounted) return;
-        await antennaLayer(index);
+        await loadAntennas();
       } else if (bulk) {
         await drawData();
       } else if (id == 'groundImage') {
@@ -438,7 +437,9 @@ class DemoState extends State<Demo> {
       onMapReady: start,
       onError: fail,
       onCameraChanged: changed,
-      content: bubble || geometryPages.contains(id) || inspectionPage
+      content: id == 'antenna-horizons'
+          ? antennaContent
+          : bubble || geometryPages.contains(id) || inspectionPage
           ? bubbles
           : null,
     );
@@ -455,6 +456,7 @@ class DemoState extends State<Demo> {
                 fit: StackFit.expand,
                 children: [
                   if (sync) syncPage(primary) else primary,
+                  if (id == 'antenna-horizons') antennaOverlay(),
                   if (!widget.local)
                     Positioned(
                       bottom: 4,
@@ -523,10 +525,10 @@ class DemoState extends State<Demo> {
                       PopupMenuButton<int>(
                         enabled: ready && !busy,
                         icon: const Icon(Icons.filter_list),
-                        onSelected: (i) => run(() async {
+                        onSelected: (i) {
                           carrierMask ^= 1 << i;
-                          await antennaLayer(antennas!.index);
-                        }),
+                          filterAntennas();
+                        },
                         itemBuilder: (_) => [
                           for (int i = 0; i < 4; i++)
                             CheckedPopupMenuItem(

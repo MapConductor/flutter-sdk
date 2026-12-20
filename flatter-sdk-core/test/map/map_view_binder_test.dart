@@ -202,6 +202,24 @@ void main() {
     expect(controller.handed['circles'], hasLength(1));
   });
 
+  test('a newer object declared again gives its values again', () async {
+    final first = CircleState(center: _point, radiusMeters: 10, id: 'c');
+    final newer = CircleState(center: _point, radiusMeters: 20, id: 'c');
+    binder.bindOverlays(controller);
+    await binder.applyContent(() => scope.circles([first]));
+    await binder.applyContent(() => scope.circles([newer]));
+    expect(first.radiusMeters, 20);
+    // Written on the newer object, not on the map's: the next list brings it.
+    newer.radiusMeters = 30;
+    await binder.applyContent(() => scope.circles([newer]));
+    expect(first.radiusMeters, 30);
+    // The map's own objects again: nothing to copy, nothing handed.
+    final handed = controller.handed['circles']!.length;
+    await binder.applyContent(() => scope.circles([first]));
+    await _settle();
+    expect(controller.handed['circles'], hasLength(handed));
+  });
+
   test('new objects with the same values are not handed again', () async {
     final first = CircleState(center: _point, radiusMeters: 10, id: 'c');
     binder.bindOverlays(controller);
