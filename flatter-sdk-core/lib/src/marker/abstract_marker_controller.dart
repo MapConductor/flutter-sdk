@@ -7,6 +7,7 @@ import '../controller/overlay_kind.dart';
 import '../controller/overlay_renderer_interface.dart';
 import '../features/geo_point.dart';
 import 'marker.dart';
+import 'abstract_marker_overlay_renderer.dart';
 import 'marker_draw_order.dart';
 import 'marker_draw_order_receiver.dart';
 import 'marker_event_host_interface.dart';
@@ -34,6 +35,10 @@ abstract class AbstractMarkerController<ActualMarker>
     this.clickListener = clickListener;
     renderer.animateStartListener = dispatchAnimateStart;
     renderer.animateEndListener = dispatchAnimateEnd;
+    final overlay = renderer;
+    if (overlay is AbstractMarkerOverlayRenderer<ActualMarker>) {
+      overlay.currentEntity = markerManager.getEntity;
+    }
   }
 
   final MarkerManager<ActualMarker> markerManager;
@@ -231,7 +236,12 @@ abstract class AbstractMarkerController<ActualMarker>
   @override
   MarkerEntityInterface<ActualMarker> createEntity(
           MarkerState state, ActualMarker actual) =>
-      MarkerEntity(state: state, marker: actual, isRendered: true);
+      // A marker hidden for an animation stays hidden in its new entity.
+      MarkerEntity(
+          state: state,
+          marker: actual,
+          visible: markerManager.getEntity(state.id)?.visible ?? true,
+          isRendered: true);
 
   @override
   Future<void> onEntityAdded(MarkerEntityInterface<ActualMarker> entity) async {

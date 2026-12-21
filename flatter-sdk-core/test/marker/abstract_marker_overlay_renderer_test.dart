@@ -81,15 +81,19 @@ void main() {
     expect(entity.visible, isFalse);
     entity.state.animate(MarkerAnimation.Bounce);
     await r.onAnimate(entity);
+    // The replaced run is finished by the host (not cancelled); it only
+    // reports its end.
     first.onFinished();
-    expect(host.cancelled, ['pin']);
+    first.onFinished();
+    expect(host.cancelled, isEmpty);
     expect(host.entry.durationMillis, 2000);
     expect(entity.visible, isFalse);
     host.entry.onFinished();
     host.entry.onFinished();
     expect(entity.visible, isTrue);
     expect(entity.state.getAnimation(), isNull);
-    expect(r.events, ['hide', 'start', 'hide', 'start', 'show', 'end']);
+    expect(r.events,
+        ['hide', 'start', 'hide', 'start', 'end', 'show', 'end']);
   });
   test('disposing cancels the host and ignores late callbacks', () async {
     final host = _Host();
