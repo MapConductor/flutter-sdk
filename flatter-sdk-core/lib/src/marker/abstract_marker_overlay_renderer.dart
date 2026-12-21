@@ -35,7 +35,18 @@ abstract class AbstractMarkerOverlayRenderer<ActualMarker>
       List<MarkerEntityInterface<ActualMarker>> entities) {}
 
   MarkerAnimationOverlayHost? animationOverlayHost;
+
+  /// The entity the controller holds for a marker id now, or null once the
+  /// marker is gone. Set by the marker controller: the entity an overlay
+  /// animation started with may have been replaced by the time it ends.
+  /// Without it, that entity is used.
+  MarkerEntityInterface<ActualMarker>? Function(String id)? currentEntity;
+
   final _active = <String, MarkerAnimationOverlayEntry>{};
+
+  /// Overlay runs a newer run of the same marker replaced: they only report
+  /// their end.
+  final _replaced = <MarkerAnimationOverlayEntry>{};
   final _running = <String, Object>{};
   int get dropAnimateDuration => 300;
   int get bounceAnimateDuration => 2000;
@@ -61,6 +72,7 @@ abstract class AbstractMarkerOverlayRenderer<ActualMarker>
     for (final id in _active.keys.toList()) {
       cancelAnimation(id);
     }
+    _replaced.clear();
     _running.clear();
     animationOverlayHost = null;
   }
@@ -73,10 +85,15 @@ abstract class AbstractMarkerOverlayRenderer<ActualMarker>
       throw ArgumentError('No animation is available: null');
     final host = animationOverlayHost;
     final icon = host == null ? null : animationIcon(entity);
-    cancelAnimation(state.id);
     if (host != null && icon != null) {
+      // A run still going is replaced, not cancelled: the host finishes it
+      // when the new one starts, and it reports its end.
+      _running.remove(state.id);
       _animateOnOverlay(host, entity, animation, icon);
-    } else if (animation == MarkerAnimation.Drop) {
+      return;
+    }
+    cancelAnimation(state.id);
+    if (animation == MarkerAnimation.Drop) {
       await animateMarkerDrop(entity, dropAnimateDuration);
     } else {
       await animateMarkerBounce(entity, bounceAnimateDuration);
@@ -99,12 +116,21 @@ abstract class AbstractMarkerOverlayRenderer<ActualMarker>
             ? dropAnimateDuration
             : bounceAnimateDuration,
         onFinished: () {
-          if (!identical(_active[state.id], entry)) return;
+          if (!identical(_active[state.id], entry)) {
+            // A newer run of this marker owns its visibility and its
+            // animation value.
+            if (_replaced.remove(entry)) animateEndListener?.call(state);
+            return;
+          }
           _active.remove(state.id);
-          setMarkerVisible(entity, true);
+          final resolve = currentEntity;
+          final shown = resolve == null ? entity : resolve(state.id);
+          if (shown != null) setMarkerVisible(shown, true);
           if (state.getAnimation() == animation) state.animate(null);
           animateEndListener?.call(state);
         });
+    final previous = _active[state.id];
+    if (previous != null) _replaced.add(previous);
     _active[state.id] = entry;
     setMarkerVisible(entity, false);
     animateStartListener?.call(state);

@@ -9,6 +9,7 @@ import '../features/geo_rect_bounds.dart';
 import '../map/map_camera_position_base.dart';
 import '../mutex.dart';
 import '../overlay_added_tracker.dart';
+import 'abstract_marker_overlay_renderer.dart';
 import 'marker.dart';
 import 'marker_draw_order.dart';
 import 'marker_draw_order_receiver.dart';
@@ -31,6 +32,10 @@ class StrategyMarkerController<ActualMarker> extends SlottedOverlayController<
   }) {
     renderer.animateStartListener = dispatchAnimateStart;
     renderer.animateEndListener = dispatchAnimateEnd;
+    final overlay = renderer;
+    if (overlay is AbstractMarkerOverlayRenderer<ActualMarker>) {
+      overlay.currentEntity = (id) => strategy.markerManager.getEntity(id);
+    }
   }
 
   final MarkerRenderingStrategyInterface<ActualMarker> strategy;
