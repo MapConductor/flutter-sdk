@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import '../features/geo_point.dart';
 import '../marker/marker_icon.dart';
+import 'info_bubble_stacking.dart' show sortInfoBubblesForStacking;
 
 /// A bubble on a map: what it is attached to and what it shows.
 ///
@@ -13,6 +14,7 @@ class InfoBubbleEntry {
   const InfoBubbleEntry({
     required this.id,
     required this.positionProvider,
+    this.zIndexProvider,
     this.icon,
     this.tailOffset = const Offset(0.5, 1.0),
     required this.content,
@@ -22,6 +24,11 @@ class InfoBubbleEntry {
 
   /// Read whenever the bubble is placed, so it follows a moving marker.
   final GeoPointInterface Function() positionProvider;
+
+  /// The zIndex of the marker the bubble belongs to, read when the bubbles are
+  /// stacked (see [sortInfoBubblesForStacking]). Null for a bubble at a
+  /// position.
+  final int? Function()? zIndexProvider;
   final MarkerIconInterface? icon;
   final Offset tailOffset;
   final Object content;

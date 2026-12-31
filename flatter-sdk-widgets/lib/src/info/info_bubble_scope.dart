@@ -74,6 +74,8 @@ extension InfoBubbleScope on MapViewScope {
       declareInfoBubble(InfoBubbleEntry(
         id: marker.id,
         positionProvider: () => marker.position,
+        // Stacked as its marker: read when the bubbles are stacked.
+        zIndexProvider: () => marker.zIndex,
         // The marker draws the default pin without an icon; the bubble is
         // placed on the same pin.
         icon: marker.icon ?? DefaultMarkerIcon(),
