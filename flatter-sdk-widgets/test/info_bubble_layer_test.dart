@@ -82,6 +82,49 @@ void main() {
     expect(find.byKey(const ValueKey('box-m')), findsNothing);
   });
 
+  testWidgets('bubbles stack as their markers, not in the declared order',
+      (tester) async {
+    // Paint order: the Stack draws its children first to last.
+    List<String> stacked() => [
+          for (final box in tester.widgetList<SizedBox>(find.byWidgetPredicate(
+              (w) => w is SizedBox && w.key is ValueKey<String>)))
+            (box.key! as ValueKey<String>).value,
+        ];
+    final south = MarkerState(
+        id: 'south', position: const GeoPoint.fromLatLong(10, 20), icon: _Icon());
+    final north = MarkerState(
+        id: 'north', position: const GeoPoint.fromLatLong(12, 20), icon: _Icon());
+    final host = InfoBubbleLayerHost();
+    await tester.pumpWidget(_layer(host));
+    void declare() => host.syncInfoBubbles(_declare((scope) => scope
+      ..infoBubbleCustom(
+          marker: south, tailOffset: const Offset(0.5, 1), child: _box('south'))
+      ..infoBubbleCustom(
+          marker: north, tailOffset: const Offset(0.5, 1), child: _box('north'))
+      ..infoBubble(
+          id: 'point',
+          position: const GeoPoint.fromLatLong(11, 20),
+          child: _box('point'))));
+    declare();
+    await tester.pump();
+    await tester.pump();
+    // Declared south, north, point; the one lower on screen is in front.
+    expect(stacked(), ['box-north', 'box-point', 'box-south']);
+
+    // The marker's zIndex first: read when the marker updates.
+    north.zIndex = 1;
+    host.updateInfoBubblePosition('north');
+    await tester.pump();
+    expect(stacked(), ['box-point', 'box-south', 'box-north']);
+
+    // The map turned upside down: the northern one is lower on screen.
+    north.zIndex = null;
+    host.updateCamera(MapCameraPosition(
+        position: const GeoPoint.fromLatLong(11, 20), bearing: 180));
+    await tester.pump();
+    expect(stacked(), ['box-south', 'box-point', 'box-north']);
+  });
+
   testWidgets('attributions show as text at the bottom right', (tester) async {
     await tester.pumpWidget(const Directionality(
       textDirection: TextDirection.ltr,

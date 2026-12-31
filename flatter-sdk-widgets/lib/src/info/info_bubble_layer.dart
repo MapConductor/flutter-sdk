@@ -12,12 +12,37 @@ typedef ScreenProjection = Future<Offset?> Function(GeoPointInterface point);
 /// [InfoBubbleLayer]. ios-sdk's `InfoBubbleOverlayCoordinator`; on android
 /// `MapViewBase` reads `bubbleFlow` itself.
 ///
-/// The map view calls [updateAllLayouts] when the camera moves.
+/// The map view calls [updateAllLayouts] when the camera moves and
+/// [updateCamera] with the camera it read.
 class InfoBubbleLayerHost extends ChangeNotifier implements InfoBubbleHost {
   List<InfoBubbleEntry> _entries = const [];
+  MarkerDrawOrderFrame _frame = MarkerDrawOrderFrame.NorthUp;
 
-  /// The bubbles shown now.
+  /// The bubbles shown now, in the order they were declared.
   List<InfoBubbleEntry> get entries => _entries;
+
+  /// [entries] back to front, each stacked as the marker it belongs to
+  /// ([sortInfoBubblesForStacking]) with the camera's heading and longitude.
+  /// The marker's zIndex is read here, so the order follows it.
+  List<InfoBubbleEntry> get stackedEntries => sortInfoBubblesForStacking(
+        _entries,
+        headingDegrees: _frame.headingDegrees,
+        originLongitude: _frame.originLongitude,
+      );
+
+  /// The camera the bubbles are stacked with: the markers' heading
+  /// (`CameraBearing.toNativeHeading`) and the camera's longitude, as
+  /// `MarkerDrawOrderTracker` takes them. Restacks when they changed as much
+  /// as the markers would.
+  void updateCamera(MapCameraPosition camera) {
+    final next = MarkerDrawOrderFrame(
+      headingDegrees: CameraBearing.toNativeHeading(camera.bearing),
+      originLongitude: camera.position.longitude,
+    );
+    if (!next.differsEnoughFrom(_frame)) return;
+    _frame = next;
+    if (_entries.isNotEmpty) notifyListeners();
+  }
 
   /// Bumped whenever the bubbles have to be placed again.
   int _layout = 0;
@@ -56,7 +81,8 @@ class InfoBubbleLayerHost extends ChangeNotifier implements InfoBubbleHost {
 
 /// Shows the bubbles of [host] over the map, each with its tail on its
 /// marker (`infoBubbleOffset`, the same placement as android's
-/// `InfoBubbleOverlay`). Lay it over the native map in a [Stack] the size of
+/// `InfoBubbleOverlay`), stacked as their markers are
+/// ([InfoBubbleLayerHost.stackedEntries]). Lay it over the native map in a [Stack] the size of
 /// the map; taps outside a bubble reach the map.
 class InfoBubbleLayer extends StatelessWidget {
   const InfoBubbleLayer({
@@ -75,7 +101,7 @@ class InfoBubbleLayer extends StatelessWidget {
           builder: (context, _) => Stack(
             fit: StackFit.expand,
             children: [
-              for (final entry in host.entries)
+              for (final entry in host.stackedEntries)
                 _PlacedBubble(
                   key: ValueKey(entry.id),
                   entry: entry,

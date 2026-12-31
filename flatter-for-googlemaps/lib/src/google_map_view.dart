@@ -323,6 +323,7 @@ class _GoogleMapViewState extends fw.State<GoogleMapView>
   void _cameraChanged(MapCameraPosition camera) {
     if (!mounted) return;
     widget.state.updateCameraPosition(camera);
+    _bubbles.updateCamera(camera);
     _bubbles.updateAllLayouts();
     _updateAttributions();
     _saveState();

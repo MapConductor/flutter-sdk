@@ -360,6 +360,7 @@ class _MapLibreMapViewState extends fw.State<MapLibreMapView>
         : await _controller?.syncCamera(idle: idle);
     if (camera != null && mounted) {
       widget.state.updateCameraPosition(camera);
+      _bubbles.updateCamera(camera);
       _updateAttributions();
       _saveState();
       widget.onCameraChanged?.call(camera);

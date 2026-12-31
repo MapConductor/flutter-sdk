@@ -67,3 +67,36 @@ abstract final class MarkerDrawOrder {
         _tiebreakSpan * (1 - 1e-12));
   }
 }
+
+/// [items] back to front, stacked as markers are ([MarkerDrawOrder.of]): a
+/// larger zIndex in front, then the one lower on screen, then the one further
+/// left. Items with the same order keep their order in [items].
+///
+/// InfoBubbles are stacked with this, each as the marker it belongs to (a
+/// bubble at a position as a marker with no zIndex there), so the bubble of
+/// the marker in front is in front too. All bubbles stay above all markers.
+/// js-sdk-core's `sortByMarkerDrawOrder`.
+List<T> sortByMarkerDrawOrder<T>(
+  Iterable<T> items,
+  int? Function(T item) zIndexOf,
+  GeoPointInterface Function(T item) positionOf, {
+  double headingDegrees = 0,
+  double originLongitude = 0,
+}) {
+  var index = 0;
+  final keyed = [
+    for (final item in items)
+      (
+        item: item,
+        index: index++,
+        order: MarkerDrawOrder.of(zIndexOf(item), positionOf(item),
+            headingDegrees: headingDegrees, originLongitude: originLongitude),
+      ),
+  ];
+  // List.sort is not stable: the index breaks ties.
+  keyed.sort((a, b) {
+    final byOrder = a.order.compareTo(b.order);
+    return byOrder != 0 ? byOrder : a.index.compareTo(b.index);
+  });
+  return [for (final entry in keyed) entry.item];
+}

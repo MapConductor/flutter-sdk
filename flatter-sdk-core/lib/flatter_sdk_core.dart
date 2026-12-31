@@ -79,6 +79,7 @@ export 'src/polyline/sync_polyline_state.dart';
 export 'src/polygon/sync_polygon_state.dart';
 export 'src/info/info_bubble_entry.dart';
 export 'src/info/info_bubble_offset.dart';
+export 'src/info/info_bubble_stacking.dart';
 export 'src/overlay_state_maps.dart';
 export 'src/polygon/polygon.dart';
 export 'src/polygon/polygon_capable_interface.dart';
